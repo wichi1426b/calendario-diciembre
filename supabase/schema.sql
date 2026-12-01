@@ -17,6 +17,7 @@ create table if not exists public.days (
 -- Seguridad: nadie puede leer la tabla desde el navegador.
 -- Solo el servidor (con la llave secreta) la lee y decide qué días mostrar.
 alter table public.days enable row level security;
+grant select, insert, update, delete on table public.days to service_role;
 
 -- Varios videos por día (archivos subidos o links de YouTube)
 alter table public.days add column if not exists videos text[] not null default '{}';
