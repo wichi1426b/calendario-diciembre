@@ -109,6 +109,10 @@ function TapVideo({ src }) {
   const ref = useRef(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    return () => { if (el && !el.paused) { el.pause(); bgMusic.resume(); } };
+  }, []);
 
   function toggle() {
     const v = ref.current;
@@ -129,9 +133,8 @@ function TapVideo({ src }) {
         src={src}
         playsInline
         preload="metadata"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
+        onPlay={() => { setPlaying(true); bgMusic.pause(); }}
+        onPause={() => { setPlaying(false); bgMusic.resume(); }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
           setProgress(v.duration ? v.currentTime / v.duration : 0);
@@ -151,6 +154,10 @@ function TapVideo({ src }) {
 export function MusicButton({ src }) {
   const ref = useRef(null);
   const [on, setOn] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    return () => { if (el && !el.paused) { el.pause(); bgMusic.resume(); } };
+  }, []);
   if (!src) return null;
 
   function toggle() {
@@ -162,7 +169,14 @@ export function MusicButton({ src }) {
 
   return (
     <>
-      <audio ref={ref} src={src} loop preload="none" onPause={() => setOn(false)} onPlay={() => setOn(true)} />
+      <audio
+        ref={ref}
+        src={src}
+        loop
+        preload="none"
+        onPause={() => { setOn(false); bgMusic.resume(); }}
+        onPlay={() => { setOn(true); bgMusic.pause(); }}
+      />
       <button className={`music-btn ${on ? 'on' : ''}`} onClick={toggle} aria-label={on ? 'Silenciar música' : 'Reproducir música'}>
         {on ? (
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -176,6 +190,71 @@ export function MusicButton({ src }) {
           </svg>
         )}
       </button>
+    </>
+  );
+}
+
+/* ---------- Música de fondo (todo el calendario) ----------
+   Suena sola en cuanto el celular lo permite y se repite sin parar.
+   Ella no tiene botón para detenerla. Se pausa sola mientras suena
+   la canción de un día o un video, y vuelve al terminar. */
+export const bgMusic = {
+  pause: () => window.dispatchEvent(new Event('bgmusic:pause')),
+  resume: () => window.dispatchEvent(new Event('bgmusic:resume')),
+};
+
+export function BackgroundMusic({ src }) {
+  const ref = useRef(null);
+  const held = useRef(0);
+  const [needTap, setNeedTap] = useState(false);
+
+  useEffect(() => {
+    const a = ref.current;
+    if (!a || !src) return;
+    a.volume = 0.55;
+    let started = false;
+    const start = () => {
+      if (held.current > 0) return;
+      a.play().then(() => { started = true; setNeedTap(false); }).catch(() => setNeedTap(true));
+    };
+    // Si el celular bloquea el sonido, arranca con el primer toque en cualquier parte.
+    const onFirstTouch = () => { if (!started) start(); };
+    const onPause = () => { held.current += 1; a.pause(); };
+    const onResume = () => {
+      held.current = Math.max(0, held.current - 1);
+      if (held.current === 0) a.play().catch(() => {});
+    };
+    // Si ella sale de la app y vuelve, sigue sonando.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && started && held.current === 0 && a.paused) a.play().catch(() => {});
+    };
+    start();
+    window.addEventListener('pointerdown', onFirstTouch);
+    window.addEventListener('keydown', onFirstTouch);
+    window.addEventListener('bgmusic:pause', onPause);
+    window.addEventListener('bgmusic:resume', onResume);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      a.pause();
+      window.removeEventListener('pointerdown', onFirstTouch);
+      window.removeEventListener('keydown', onFirstTouch);
+      window.removeEventListener('bgmusic:pause', onPause);
+      window.removeEventListener('bgmusic:resume', onResume);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [src]);
+
+  if (!src) return null;
+  return (
+    <>
+      <audio ref={ref} src={src} loop preload="auto" playsInline />
+      {needTap && (
+        <button className="welcome" onClick={() => ref.current?.play().then(() => setNeedTap(false)).catch(() => {})}>
+          <span className="welcome-env">💌</span>
+          <span className="welcome-title">Tienes una sorpresa</span>
+          <span className="welcome-sub">Toca para abrir tu calendario</span>
+        </button>
+      )}
     </>
   );
 }

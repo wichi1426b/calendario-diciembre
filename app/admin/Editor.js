@@ -54,6 +54,63 @@ export default function Editor({ token, today }) {
   }
   useEffect(() => { load(); }, []);
 
+  // ---------- Música de fondo (para todo el calendario) ----------
+  const [bg, setBg] = useState('');
+  const [bgLink, setBgLink] = useState('');
+  const [bgStatus, setBgStatus] = useState('');
+  const [bgBusy, setBgBusy] = useState(false);
+  useEffect(() => {
+    fetch('/api/admin/settings', { cache: 'no-store' })
+      .then((r) => r.json()).then((d) => setBg(d.bg_music_url || '')).catch(() => {});
+  }, []);
+
+  async function saveBg(url, okMsg) {
+    setBgBusy(true);
+    setBgStatus('Guardando…');
+    const old = bg;
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bg_music_url: url }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || 'No se pudo guardar');
+      setBg(d.bg_music_url || '');
+      channelRef.current?.send({ type: 'broadcast', event: 'refresh', payload: {} });
+      setBgStatus(okMsg);
+      // Borra el archivo anterior de Supabase si ya no se usa
+      if (old && old !== url) {
+        fetch('/api/admin/file', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: old }),
+        }).catch(() => {});
+      }
+      return true;
+    } catch (err) {
+      setBgStatus(`Error: ${err.message}`);
+      return false;
+    } finally {
+      setBgBusy(false);
+    }
+  }
+
+  async function onBgUpload(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBgBusy(true);
+    setBgStatus('Subiendo…');
+    try {
+      const url = await uploadFile(file, 'fondo');
+      await saveBg(url, '✅ Música de fondo lista. Ya suena en su calendario.');
+    } catch (err) {
+      setBgStatus(`Error al subir: ${err.message}`);
+      setBgBusy(false);
+    }
+  }
+
   useEffect(() => {
     const r = rows[sel];
     setForm(r ? {
@@ -163,6 +220,38 @@ export default function Editor({ token, today }) {
         <code>{herLink}</code>
         <button className="btn" onClick={() => navigator.clipboard?.writeText(herLink)}>Copiar</button>
         <small>Hoy en Bolivia: {prettyDate(today)}</small>
+      </div>
+
+      <div className="card bg-card">
+        <h2>🎶 Música de fondo <small>· suena en todo el calendario, cualquier día</small></h2>
+        {bg ? (
+          <div className="music-row">
+            <audio src={bg} controls loop preload="none" />
+            <button
+              className="btn"
+              disabled={bgBusy}
+              onClick={() => window.confirm('¿Quitar la música de fondo?') && saveBg('', '🗑️ Música de fondo quitada.')}
+            >✕ Quitar</button>
+          </div>
+        ) : (
+          <p className="hint">Todavía no hay música de fondo.</p>
+        )}
+        <div className="bg-options">
+          <label className="btn file-btn">
+            ⬆️ Subir mp3
+            <input type="file" accept="audio/*" onChange={onBgUpload} disabled={bgBusy} hidden />
+          </label>
+          <span className="hint">o pega un link directo a un .mp3:</span>
+          <div className="video-row">
+            <input placeholder="https://.../cancion.mp3" value={bgLink} onChange={(e) => setBgLink(e.target.value)} />
+            <button
+              className="btn"
+              disabled={bgBusy || !bgLink.trim()}
+              onClick={async () => { if (await saveBg(bgLink.trim(), '✅ Música de fondo lista.')) setBgLink(''); }}
+            >Usar link</button>
+          </div>
+        </div>
+        {bgStatus && <p className="status">{bgStatus}</p>}
       </div>
 
       <div className="admin-body">

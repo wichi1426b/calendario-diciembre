@@ -9,7 +9,8 @@ export async function POST(req) {
   if (!(await isAdmin())) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   const { filename = 'archivo', date = 'general' } = await req.json().catch(() => ({}));
   const ext = (String(filename).split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const path = `${String(date).replace(/[^0-9-]/g, '')}/${crypto.randomUUID()}.${ext}`;
+  const folder = date === 'fondo' ? 'fondo' : String(date).replace(/[^0-9-]/g, '') || 'general';
+  const path = `${folder}/${crypto.randomUUID()}.${ext}`;
 
   const sb = supabaseAdmin();
   const { data, error } = await sb.storage.from(BUCKET).createSignedUploadUrl(path);

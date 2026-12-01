@@ -12,7 +12,7 @@ export async function DELETE(req) {
   if (i === -1) return NextResponse.json({ ok: true, skipped: true });
 
   const path = decodeURIComponent(String(url).slice(i + marker.length).split('?')[0]);
-  if (!/^[0-9-]+\/[\w-]+\.[a-z0-9]+$/i.test(path)) {
+  if (!/^(?:[0-9-]+|fondo|general)\/[\w-]+\.[a-z0-9]+$/i.test(path)) {
     return NextResponse.json({ ok: true, skipped: true });
   }
   const { error } = await supabaseAdmin().storage.from(BUCKET).remove([path]);

@@ -76,6 +76,17 @@ button { font: inherit; cursor: pointer; }
   color: var(--cream); text-decoration: none; font-weight: 700; font-size: 15px;
 }
 .add-cal:active { transform: scale(.97); }
+.welcome {
+  position: fixed; inset: 0; z-index: 60; border: 0; padding: 24px; color: var(--cream);
+  background: radial-gradient(800px 500px at 50% 30%, #6b1d36 0%, #3a1220 55%, #1b0a10 100%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  animation: fade .3s;
+}
+.welcome-env { font-size: 84px; animation: float 2.4s ease-in-out infinite; filter: drop-shadow(0 8px 24px rgba(255,122,154,.45)); }
+.welcome-title { font-family: Georgia, serif; font-style: italic; font-size: 32px; }
+.welcome-sub { color: var(--gold); font-size: 15px; letter-spacing: .04em; animation: blink 1.8s ease-in-out infinite; }
+@keyframes float { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-12px) rotate(4deg); } }
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
 .today-dot { background: var(--rose); }
 .past-dot { background: rgba(255, 122, 154, .4); }
@@ -195,6 +206,11 @@ button { font: inherit; cursor: pointer; }
 .thumb-link { background: rgba(0,0,0,.35); font-size: 10px; padding: 6px; overflow: hidden; word-break: break-all; color: var(--muted); }
 .thumb-tag { position: absolute; left: 4px; bottom: 4px; font-size: 12px; background: rgba(0,0,0,.55); border-radius: 6px; padding: 1px 4px; }
 .thumb button:disabled { opacity: .5; }
+.bg-card { margin: 0 0 14px; display: grid; gap: 10px; }
+.bg-card h2 { margin: 0; font-size: 18px; }
+.bg-card h2 small { color: var(--muted); font-weight: 400; font-size: 13px; }
+.bg-options { display: grid; gap: 8px; }
+.file-btn { width: fit-content; cursor: pointer; }
 .music-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .music-row audio { flex: 1; min-width: 200px; height: 40px; }
 .thumb button { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: #ff5577; color: #fff; font-size: 11px; }

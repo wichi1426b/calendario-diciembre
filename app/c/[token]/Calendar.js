@@ -4,7 +4,7 @@ import { supabaseBrowser, channelName } from '@/lib/supabaseBrowser';
 import {
   dayNumber, prettyDate, shortMonth, startOffset, countdownText, daysBetween, START, END,
 } from '@/lib/dates';
-import { PhotoGrid, VideoCarousel, MusicButton } from './Media';
+import { PhotoGrid, VideoCarousel, MusicButton, BackgroundMusic } from './Media';
 
 const WEEK = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
@@ -109,6 +109,7 @@ export default function Calendar({ token, initial }) {
 
   return (
     <main className="page">
+      <BackgroundMusic src={cal.bgMusic} />
       <Snow />
       <header className="hero">
         <p className="eyebrow">Diciembre 2026</p>
