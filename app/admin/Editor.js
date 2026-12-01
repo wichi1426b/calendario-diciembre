@@ -11,7 +11,18 @@ function youtubeId(url) {
 }
 const EMPTY = { title: '', message: '', photos: [], videos: [], music_url: '' };
 
+const MAX_MB = 50; // límite por archivo del plan gratis de Supabase
+
 async function uploadFile(file, date) {
+  const mb = file.size / 1048576;
+  if (mb > MAX_MB) {
+    throw new Error(
+      `"${file.name}" pesa ${mb.toFixed(1)} MB y el máximo es ${MAX_MB} MB. ` +
+      (file.type.startsWith('video/')
+        ? 'Comprime el video (o mándatelo por WhatsApp y sube esa versión) o súbelo a YouTube como "No listado".'
+        : 'Usa un .mp3 normal: una canción de 4 minutos pesa unos 4–8 MB.')
+    );
+  }
   const res = await fetch('/api/admin/upload-url', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
