@@ -156,6 +156,11 @@ export default function Calendar({ token, initial }) {
           <span><i className="dot special-dot" /> Fecha especial</span>
           <span>🔒 Aún no</span>
         </div>
+        {!afterEnd && (
+          <a className="add-cal" href={`/c/${token}/calendario.ics`}>
+            📅 Agregar recordatorios a mi calendario
+          </a>
+        )}
       </section>
 
       {selected && !selected.locked && (
