@@ -150,7 +150,8 @@ button { font: inherit; cursor: pointer; }
 
 .music-btn { position: absolute; top: 12px; right: 54px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: #f1dfd6; color: #6b2a3a; display: grid; place-items: center; padding: 0; }
 .music-btn svg { width: 19px; height: 19px; }
-.music-btn.on { background: var(--rose); color: #fff; animation: pulse 1.6s ease-in-out infinite; }
+.music-btn.on { background: var(--rose); color: #fff; }
+.music-btn.on.playing { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,122,154,.6); } 50% { box-shadow: 0 0 0 8px rgba(255,122,154,0); } }
 .m-sign { text-align: right; font-family: Georgia, serif; font-style: italic; color: #9b5a68; margin-top: 18px; }
 

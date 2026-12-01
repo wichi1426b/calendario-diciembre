@@ -65,7 +65,36 @@ function Lightbox({ photos, start, onClose }) {
   );
 }
 
-/* ---------- Videos: carrusel deslizable, tocar = reproducir / pausar ---------- */
+/* =====================================================================
+   CONTROL DE SONIDO ("mezclador")
+   Prioridad:  video  >  canción del día  >  música de fondo
+   Siempre suena solo lo de mayor prioridad que esté activo.
+   Cuando eso se pausa o se cierra, vuelve a sonar lo que sigue.
+   ===================================================================== */
+const mixer = { videos: new Set(), song: false };
+const videoPausers = new Map(); // para pausar los otros videos cuando empieza uno
+
+function emitMix() {
+  window.dispatchEvent(new Event('mixer'));
+}
+
+export const sound = {
+  videoOn(id) {
+    videoPausers.forEach((pause, other) => { if (other !== id) pause(); });
+    mixer.videos.add(id);
+    emitMix();
+  },
+  videoOff(id) {
+    if (mixer.videos.delete(id)) emitMix();
+  },
+  song(on) {
+    if (mixer.song !== on) { mixer.song = on; emitMix(); }
+  },
+  videoPlaying: () => mixer.videos.size > 0,
+  songOn: () => mixer.song,
+};
+
+/* ---------- Videos: carrusel deslizable ---------- */
 export function VideoCarousel({ videos }) {
   const track = useRef(null);
   const [active, setActive] = useState(0);
@@ -81,18 +110,7 @@ export function VideoCarousel({ videos }) {
       <div className="video-track" ref={track} onScroll={onScroll}>
         {videos.map((url, i) => (
           <div className="video-slide" key={url + i}>
-            {youtubeId(url) ? (
-              <div className="video-yt">
-                <iframe
-                  src={`https://www.youtube.com/embed/${youtubeId(url)}?playsinline=1&rel=0`}
-                  title={`Video ${i + 1}`}
-                  allow="autoplay; encrypted-media; picture-in-picture"
-                  allowFullScreen
-                />
-              </div>
-            ) : (
-              <TapVideo src={url} />
-            )}
+            {youtubeId(url) ? <YouTubeVideo vid={youtubeId(url)} n={i + 1} /> : <TapVideo src={url} />}
           </div>
         ))}
       </div>
@@ -105,25 +123,29 @@ export function VideoCarousel({ videos }) {
   );
 }
 
+/* Video subido: tocar = reproducir / pausar */
 function TapVideo({ src }) {
   const ref = useRef(null);
+  const id = useRef({});
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
+
   useEffect(() => {
     const el = ref.current;
-    return () => { if (el && !el.paused) { el.pause(); bgMusic.resume(); } };
+    const key = id.current;
+    videoPausers.set(key, () => el && el.pause());
+    return () => {
+      videoPausers.delete(key);
+      if (el && !el.paused) el.pause();
+      sound.videoOff(key);
+    };
   }, []);
 
   function toggle() {
     const v = ref.current;
     if (!v) return;
-    if (v.paused) {
-      // Pausa cualquier otro video que esté sonando
-      document.querySelectorAll('.tap-video video').forEach((o) => o !== v && o.pause());
-      v.play().catch(() => {});
-    } else {
-      v.pause();
-    }
+    if (v.paused) v.play().catch(() => {});
+    else v.pause();
   }
 
   return (
@@ -133,8 +155,8 @@ function TapVideo({ src }) {
         src={src}
         playsInline
         preload="metadata"
-        onPlay={() => { setPlaying(true); bgMusic.pause(); }}
-        onPause={() => { setPlaying(false); bgMusic.resume(); }}
+        onPlay={() => { setPlaying(true); sound.videoOn(id.current); }}
+        onPause={() => { setPlaying(false); sound.videoOff(id.current); }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
           setProgress(v.duration ? v.currentTime / v.duration : 0);
@@ -150,22 +172,98 @@ function TapVideo({ src }) {
   );
 }
 
-/* ---------- Música: un solo botón de volumen ---------- */
+/* Video de YouTube: se usa la API de YouTube para saber cuándo da play o pausa */
+function loadYouTubeApi() {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  if (!window.__ytApi) {
+    window.__ytApi = new Promise((resolve) => {
+      const prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(window.YT); };
+      const s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(s);
+    });
+  }
+  return window.__ytApi;
+}
+
+function YouTubeVideo({ vid, n }) {
+  const ref = useRef(null);
+  const id = useRef({});
+
+  useEffect(() => {
+    let alive = true;
+    const key = id.current;
+    loadYouTubeApi().then((YT) => {
+      if (!alive || !ref.current) return;
+      const player = new YT.Player(ref.current, {
+        events: {
+          onStateChange: (e) => {
+            if (e.data === 1) sound.videoOn(key);                       // reproduciendo
+            else if (e.data === 2 || e.data === 0) sound.videoOff(key); // pausa o terminó
+          },
+        },
+      });
+      videoPausers.set(key, () => { try { player.pauseVideo(); } catch {} });
+    });
+    return () => {
+      alive = false;
+      videoPausers.delete(key);
+      sound.videoOff(key);
+    };
+  }, [vid]);
+
+  return (
+    <div className="video-yt">
+      <iframe
+        ref={ref}
+        src={`https://www.youtube.com/embed/${vid}?enablejsapi=1&playsinline=1&rel=0`}
+        title={`Video ${n}`}
+        allow="autoplay; encrypted-media; picture-in-picture"
+        allowFullScreen
+      />
+    </div>
+  );
+}
+
+/* ---------- Canción del día: suena sola al abrir el día ----------
+   El botón 🔊 / 🔇 la activa o la silencia. */
 export function MusicButton({ src }) {
   const ref = useRef(null);
-  const [on, setOn] = useState(false);
+  const [wanted, setWanted] = useState(true); // lo que ella eligió (empieza activada)
+  const [playing, setPlaying] = useState(false);
+
+  // Avisa al mezclador si la canción del día está activa
+  useEffect(() => {
+    sound.song(Boolean(src) && wanted);
+  }, [src, wanted]);
+
+  // Suena solo si ella la quiere y no hay un video reproduciéndose
+  useEffect(() => {
+    const a = ref.current;
+    if (!a || !src) return;
+    const apply = () => {
+      const should = wanted && !sound.videoPlaying();
+      // Solo se desactiva si el celular realmente bloquea el sonido
+      // (si el play se interrumpe por otra razón, se vuelve a intentar en el próximo cambio)
+      if (should && a.paused) a.play().catch((err) => { if (err?.name === 'NotAllowedError') setWanted(false); });
+      if (!should && !a.paused) a.pause();
+    };
+    apply();
+    window.addEventListener('mixer', apply);
+    return () => window.removeEventListener('mixer', apply);
+  }, [src, wanted]);
+
+  // Al cerrar el día: se detiene y vuelve la música de fondo
   useEffect(() => {
     const el = ref.current;
-    return () => { if (el && !el.paused) { el.pause(); bgMusic.resume(); } };
+    return () => {
+      if (el) el.pause();
+      sound.song(false);
+    };
   }, []);
-  if (!src) return null;
 
-  function toggle() {
-    const a = ref.current;
-    if (!a) return;
-    if (a.paused) a.play().then(() => setOn(true)).catch(() => setOn(false));
-    else { a.pause(); setOn(false); }
-  }
+  if (!src) return null;
 
   return (
     <>
@@ -173,12 +271,17 @@ export function MusicButton({ src }) {
         ref={ref}
         src={src}
         loop
-        preload="none"
-        onPause={() => { setOn(false); bgMusic.resume(); }}
-        onPlay={() => { setOn(true); bgMusic.pause(); }}
+        preload="auto"
+        playsInline
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
       />
-      <button className={`music-btn ${on ? 'on' : ''}`} onClick={toggle} aria-label={on ? 'Silenciar música' : 'Reproducir música'}>
-        {on ? (
+      <button
+        className={`music-btn ${wanted ? 'on' : ''} ${playing ? 'playing' : ''}`}
+        onClick={() => setWanted((w) => !w)}
+        aria-label={wanted ? 'Silenciar canción del día' : 'Activar canción del día'}
+      >
+        {wanted ? (
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
             <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -196,50 +299,49 @@ export function MusicButton({ src }) {
 
 /* ---------- Música de fondo (todo el calendario) ----------
    Suena sola en cuanto el celular lo permite y se repite sin parar.
-   Ella no tiene botón para detenerla. Se pausa sola mientras suena
-   la canción de un día o un video, y vuelve al terminar. */
-export const bgMusic = {
-  pause: () => window.dispatchEvent(new Event('bgmusic:pause')),
-  resume: () => window.dispatchEvent(new Event('bgmusic:resume')),
-};
-
+   Ella no tiene botón para detenerla. Cede el turno a la canción del día
+   y a los videos, y vuelve sola cuando terminan. */
 export function BackgroundMusic({ src }) {
   const ref = useRef(null);
-  const held = useRef(0);
   const [needTap, setNeedTap] = useState(false);
 
   useEffect(() => {
     const a = ref.current;
     if (!a || !src) return;
     a.volume = 0.55;
-    let started = false;
-    const start = () => {
-      if (held.current > 0) return;
-      a.play().then(() => { started = true; setNeedTap(false); }).catch(() => setNeedTap(true));
+    let unlocked = false; // ya logró sonar al menos una vez
+
+    const shouldPlay = () => !sound.videoPlaying() && !sound.songOn();
+    const apply = () => {
+      if (!unlocked) return;
+      if (shouldPlay() && a.paused) a.play().catch(() => {});
+      if (!shouldPlay() && !a.paused) a.pause();
+    };
+    const tryStart = () => {
+      if (unlocked) { apply(); return; }
+      a.play()
+        .then(() => {
+          unlocked = true;
+          setNeedTap(false);
+          if (!shouldPlay()) a.pause();
+        })
+        .catch(() => setNeedTap(true));
     };
     // Si el celular bloquea el sonido, arranca con el primer toque en cualquier parte.
-    const onFirstTouch = () => { if (!started) start(); };
-    const onPause = () => { held.current += 1; a.pause(); };
-    const onResume = () => {
-      held.current = Math.max(0, held.current - 1);
-      if (held.current === 0) a.play().catch(() => {});
-    };
+    const onFirstTouch = () => { if (!unlocked) tryStart(); };
     // Si ella sale de la app y vuelve, sigue sonando.
-    const onVisible = () => {
-      if (document.visibilityState === 'visible' && started && held.current === 0 && a.paused) a.play().catch(() => {});
-    };
-    start();
+    const onVisible = () => { if (document.visibilityState === 'visible') apply(); };
+
+    tryStart();
     window.addEventListener('pointerdown', onFirstTouch);
     window.addEventListener('keydown', onFirstTouch);
-    window.addEventListener('bgmusic:pause', onPause);
-    window.addEventListener('bgmusic:resume', onResume);
+    window.addEventListener('mixer', apply);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       a.pause();
       window.removeEventListener('pointerdown', onFirstTouch);
       window.removeEventListener('keydown', onFirstTouch);
-      window.removeEventListener('bgmusic:pause', onPause);
-      window.removeEventListener('bgmusic:resume', onResume);
+      window.removeEventListener('mixer', apply);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [src]);
@@ -249,7 +351,7 @@ export function BackgroundMusic({ src }) {
     <>
       <audio ref={ref} src={src} loop preload="auto" playsInline />
       {needTap && (
-        <button className="welcome" onClick={() => ref.current?.play().then(() => setNeedTap(false)).catch(() => {})}>
+        <button className="welcome" onClick={() => setNeedTap(false)}>
           <span className="welcome-env">💌</span>
           <span className="welcome-title">Tienes una sorpresa</span>
           <span className="welcome-sub">Toca para abrir tu calendario</span>
