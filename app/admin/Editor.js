@@ -4,6 +4,11 @@ import { supabaseBrowser, channelName } from '@/lib/supabaseBrowser';
 import { SPECIALS, prettyDate, allDates } from '@/lib/dates';
 
 const BUCKET = 'calendario';
+
+function youtubeId(url) {
+  const m = String(url || '').match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);
+  return m ? m[1] : null;
+}
 const EMPTY = { title: '', message: '', photos: [], videos: [], music_url: '' };
 
 async function uploadFile(file, date) {
@@ -28,6 +33,7 @@ export default function Editor({ token, today }) {
   const [form, setForm] = useState(EMPTY);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const [ytLink, setYtLink] = useState('');
   const channelRef = useRef(null);
   const [origin, setOrigin] = useState('');
   useEffect(() => { setOrigin(window.location.origin); }, []);
@@ -57,25 +63,34 @@ export default function Editor({ token, today }) {
       videos: (r.videos && r.videos.length ? r.videos : [r.video_url]).filter(Boolean),
       music_url: r.music_url || '',
     } : EMPTY);
-    setStatus('');
   }, [sel, rows]);
+
+  useEffect(() => { setStatus(''); }, [sel]);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
-  async function save() {
+  // Guarda el día. Si se pasa "next", guarda esa versión (se usa al subir o borrar).
+  async function save(next = form, okMsg = '✅ Guardado. Ella ya lo ve actualizado.') {
     setBusy(true);
     setStatus('Guardando…');
-    const res = await fetch('/api/admin/days', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date: sel, ...form }),
-    });
-    const data = await res.json();
-    setBusy(false);
-    if (!res.ok) { setStatus(`Error: ${data.error}`); return; }
-    setRows((r) => ({ ...r, [sel]: data.day }));
-    channelRef.current?.send({ type: 'broadcast', event: 'refresh', payload: { date: sel } });
-    setStatus('✅ Guardado. Ella ya lo ve actualizado.');
+    try {
+      const res = await fetch('/api/admin/days', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: sel, ...next }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo guardar');
+      setRows((r) => ({ ...r, [sel]: data.day }));
+      channelRef.current?.send({ type: 'broadcast', event: 'refresh', payload: { date: sel } });
+      setStatus(okMsg);
+      return true;
+    } catch (err) {
+      setStatus(`Error: ${err.message}`);
+      return false;
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function onUpload(e, kind) {
@@ -83,18 +98,46 @@ export default function Editor({ token, today }) {
     e.target.value = '';
     if (!files.length) return;
     setBusy(true);
-    try {
-      for (const [i, file] of files.entries()) {
-        setStatus(`Subiendo ${i + 1} de ${files.length}…`);
+    let next = { ...form, photos: [...form.photos], videos: [...form.videos] };
+    let fallo = '';
+    for (const [i, file] of files.entries()) {
+      setStatus(`Subiendo ${i + 1} de ${files.length}…`);
+      try {
         const url = await uploadFile(file, sel);
-        if (kind === 'photos' || kind === 'videos') setForm((f) => ({ ...f, [kind]: [...f[kind], url] }));
-        else set(kind, url);
+        if (kind === 'photos' || kind === 'videos') next = { ...next, [kind]: [...next[kind], url] };
+        else next = { ...next, [kind]: url };
+      } catch (err) {
+        fallo = `"${file.name}" no se pudo subir (${err.message}).`;
       }
-      setStatus('Archivo subido. No olvides presionar "Guardar día".');
-    } catch (err) {
-      setStatus(`Error al subir: ${err.message}`);
     }
-    setBusy(false);
+    setForm(next);
+    const ok = await save(next, fallo ? `⚠️ Lo demás se guardó, pero ${fallo}` : '✅ Subido y guardado. Ella ya lo ve.');
+    if (!ok) setBusy(false);
+  }
+
+  // Borra una foto, un video o la canción sin tocar lo demás, y lo guarda al instante.
+  async function removeItem(kind, index) {
+    const label = kind === 'photos' ? 'esta foto' : kind === 'videos' ? 'este video' : 'la canción';
+    if (!window.confirm(`¿Borrar ${label}?`)) return;
+    let url;
+    let next;
+    if (kind === 'music_url') {
+      url = form.music_url;
+      next = { ...form, music_url: '' };
+    } else {
+      url = form[kind][index];
+      next = { ...form, [kind]: form[kind].filter((_, j) => j !== index) };
+    }
+    setForm(next);
+    const ok = await save(next, '🗑️ Borrado. Lo demás sigue igual.');
+    if (ok && url) {
+      // Libera el espacio en Supabase (si falla, no pasa nada)
+      fetch('/api/admin/file', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      }).catch(() => {});
+    }
   }
 
   async function logout() {
@@ -167,34 +210,57 @@ export default function Editor({ token, today }) {
             {form.photos.map((src, i) => (
               <div key={src + i} className="thumb">
                 <img src={src} alt="" />
-                <button onClick={() => set('photos', form.photos.filter((_, j) => j !== i))}>✕</button>
+                <button onClick={() => removeItem('photos', i)} disabled={busy} aria-label="Borrar foto">✕</button>
               </div>
             ))}
           </div>
           <input type="file" accept="image/*" multiple onChange={(e) => onUpload(e, 'photos')} disabled={busy} />
 
           <label>Videos (sube archivos o pega links de YouTube)</label>
-          {form.videos.map((v, i) => (
-            <div key={i} className="video-row">
-              <input
-                placeholder="https://youtu.be/..."
-                value={v}
-                onChange={(e) => set('videos', form.videos.map((x, j) => (j === i ? e.target.value : x)))}
-              />
-              <button className="btn" onClick={() => set('videos', form.videos.filter((_, j) => j !== i))}>✕</button>
+          {form.videos.length > 0 && (
+            <div className="thumbs">
+              {form.videos.map((v, i) => (
+                <div key={v + i} className="thumb">
+                  {youtubeId(v) ? (
+                    <img src={`https://i.ytimg.com/vi/${youtubeId(v)}/mqdefault.jpg`} alt="" />
+                  ) : v.startsWith('http') && !v.includes('youtu') ? (
+                    <video src={`${v}#t=0.5`} preload="metadata" muted playsInline />
+                  ) : (
+                    <div className="thumb-link">{v || 'link vacío'}</div>
+                  )}
+                  <span className="thumb-tag">🎬</span>
+                  <button onClick={() => removeItem('videos', i)} disabled={busy} aria-label="Borrar video">✕</button>
+                </div>
+              ))}
             </div>
-          ))}
+          )}
           <div className="video-row">
-            <button className="btn" onClick={() => set('videos', [...form.videos, ''])} disabled={busy}>+ Link de YouTube</button>
-            <input type="file" accept="video/*" multiple onChange={(e) => onUpload(e, 'videos')} disabled={busy} />
+            <input placeholder="Pega un link de YouTube y presiona Agregar" value={ytLink} onChange={(e) => setYtLink(e.target.value)} />
+            <button
+              className="btn"
+              disabled={busy || !ytLink.trim()}
+              onClick={async () => {
+                const next = { ...form, videos: [...form.videos, ytLink.trim()] };
+                setForm(next);
+                setYtLink('');
+                await save(next, '✅ Video agregado y guardado.');
+              }}
+            >Agregar</button>
           </div>
+          <input type="file" accept="video/*" multiple onChange={(e) => onUpload(e, 'videos')} disabled={busy} />
 
-          <label>Música (sube un mp3 o pega un link directo)</label>
-          <input value={form.music_url} onChange={(e) => set('music_url', e.target.value)} />
+          <label>Música</label>
+          {form.music_url ? (
+            <div className="music-row">
+              <audio src={form.music_url} controls preload="none" />
+              <button className="btn" onClick={() => removeItem('music_url')} disabled={busy}>✕ Quitar</button>
+            </div>
+          ) : (
+            <p className="hint">Sin canción. Sube un mp3 o un audio tuyo:</p>
+          )}
           <input type="file" accept="audio/*" onChange={(e) => onUpload(e, 'music_url')} disabled={busy} />
-
           <div className="save-row">
-            <button className="btn primary" onClick={save} disabled={busy}>Guardar día</button>
+            <button className="btn primary" onClick={() => save()} disabled={busy}>Guardar título y mensaje</button>
             <span className="status">{status}</span>
           </div>
         </section>

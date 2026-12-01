@@ -4,13 +4,10 @@ import { supabaseBrowser, channelName } from '@/lib/supabaseBrowser';
 import {
   dayNumber, prettyDate, shortMonth, startOffset, countdownText, daysBetween, START, END,
 } from '@/lib/dates';
+import { PhotoGrid, VideoCarousel, MusicButton } from './Media';
 
 const WEEK = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
-function youtubeId(url) {
-  const m = String(url || '').match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);
-  return m ? m[1] : null;
-}
 
 function LockIcon() {
   return (
@@ -167,6 +164,7 @@ export default function Calendar({ token, initial }) {
         <div className="overlay" onClick={() => setOpenDay(null)}>
           <article className="modal" onClick={(e) => e.stopPropagation()}>
             <button className="close" onClick={() => setOpenDay(null)} aria-label="Cerrar">✕</button>
+            <MusicButton key={selected.date} src={selected.music_url} />
             <p className="m-date">{prettyDate(selected.date)}</p>
             {selected.special && (
               <p className="m-special">{selected.special.emoji} {selected.special.label}</p>
@@ -175,35 +173,8 @@ export default function Calendar({ token, initial }) {
             {countdownText(selected.date) && <p className="m-count">{countdownText(selected.date)}</p>}
             {selected.message && <p className="m-text">{selected.message}</p>}
 
-            {selected.photos?.length > 0 && (
-              <div className="gallery">
-                {selected.photos.map((src, i) => (
-                  <img key={i} src={src} alt={`Recuerdo ${i + 1}`} loading="lazy" />
-                ))}
-              </div>
-            )}
-
-            {selected.videos?.map((url, i) => (
-              youtubeId(url) ? (
-                <div className="video" key={url + i}>
-                  <iframe
-                    src={`https://www.youtube.com/embed/${youtubeId(url)}`}
-                    title={`Video ${i + 1}`}
-                    allow="autoplay; encrypted-media; picture-in-picture"
-                    allowFullScreen
-                  />
-                </div>
-              ) : (
-                <video key={url + i} className="video-file" src={url} controls playsInline preload="metadata" />
-              )
-            ))}
-
-            {selected.music_url && (
-              <div className="music">
-                <span>🎵 Nuestra canción de hoy</span>
-                <audio src={selected.music_url} controls loop />
-              </div>
-            )}
+            <PhotoGrid photos={selected.photos} />
+            <VideoCarousel videos={selected.videos} />
             <p className="m-sign">Siempre tuyo ❤️</p>
           </article>
         </div>
