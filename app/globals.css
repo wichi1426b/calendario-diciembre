@@ -467,3 +467,45 @@ html.lite .cell.today { animation: none; }
   position: sticky; bottom: 0; margin: 0; padding: 10px 12px; background: #3a1220; color: var(--cream);
   font-size: 13px; text-align: center; border-top: 1px solid rgba(243,201,105,.4);
 }
+
+/* ---------- Forma original vs recortada (con lucecita) ---------- */
+.photo-cell { position: relative; }
+.photo-cell.fit-natural { aspect-ratio: auto !important; background: transparent; }
+.photo-cell.fit-natural img { height: auto; object-fit: initial; }
+.photo-grid { align-items: start; }
+/* Lucecita en el borde de las imágenes recortadas: solo cambia la opacidad (liviano) */
+.photo-cell.cropped::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 2px rgba(255, 225, 150, .95), inset 0 0 18px rgba(255, 210, 120, .75);
+  animation: edge-glow 2.6s ease-in-out infinite;
+}
+@keyframes edge-glow { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+.crop-hint {
+  position: absolute; left: 7px; bottom: 7px; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 15px; font-weight: 800; line-height: 1;
+  background: rgba(255, 246, 236, .9); color: #6b2a3a; box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
+}
+.photo-wrap.ps-s .crop-hint { width: 22px; height: 22px; font-size: 13px; left: 5px; bottom: 5px; }
+html.lite .photo-cell.cropped::after, .page.busy .photo-cell.cropped::after { animation-duration: 3.5s; }
+@media (prefers-reduced-motion: reduce) { .photo-cell.cropped::after { animation: none; opacity: .8; } }
+
+/* Botones sobre la foto (WhatsApp y descargar) */
+.photo-actions { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; gap: 6px; }
+.photo-actions .dl-btn { position: static; }
+.wa-btn { color: #1f9d55 !important; }
+.photo-wrap.ps-s .photo-actions { top: 5px; right: 5px; gap: 4px; }
+
+/* ---------- 💬 Ventanita de WhatsApp ---------- */
+.wa-overlay { position: fixed; inset: 0; z-index: 55; background: rgba(15, 4, 8, .85); display: flex; align-items: flex-end; justify-content: center; animation: fade .2s; }
+.wa-sheet {
+  position: relative; width: 100%; max-width: 480px; max-height: 92vh; overflow-y: auto;
+  background: var(--cream); color: #3a1220; border-radius: 24px 24px 0 0; padding: 22px 20px 26px;
+  display: grid; gap: 12px; justify-items: center; text-align: center; animation: up .3s ease;
+}
+.wa-close { background: #f1dfd6 !important; color: #3a1220 !important; }
+.wa-preview { width: 150px; height: 150px; object-fit: contain; border-radius: 16px; background: repeating-conic-gradient(#f3e4dc 0 25%, #fff6ec 0 50%) 0 0 / 18px 18px; }
+.wa-sheet h3 { margin: 0; font-family: Georgia, serif; font-style: italic; font-size: 22px; }
+.wa-steps { margin: 0; padding-left: 20px; text-align: left; display: grid; gap: 8px; font-size: 15px; line-height: 1.45; }
+.wa-send { display: block; text-decoration: none; text-align: center; background: #25d366 !important; color: #08341b !important; }
+.wa-ok { margin: 0; font-weight: 800; color: #1f7a45; }
+.wa-note { margin: 0; font-size: 13px; color: #9b5a68; }

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { parseMedia, downloadUrl, effectiveFit, VIDEO_DEFAULTS, PHOTO_DEFAULTS } from '@/lib/media';
+import { parseMedia, downloadUrl, effectiveFit, stickerUrl, isGifUrl, VIDEO_DEFAULTS, PHOTO_DEFAULTS } from '@/lib/media';
 
 export function youtubeId(url) {
   const m = String(url || '').match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);
@@ -31,29 +31,146 @@ function DownloadButton({ src, name }) {
   );
 }
 
-/* ---------- Fotos: cuadrícula 2x2 + vista ampliada ---------- */
+/* ---------- Fotos y GIFs: cuadrícula + vista ampliada ---------- */
 export function PhotoGrid({ photos }) {
   const [open, setOpen] = useState(null);
+  const [share, setShare] = useState(null); // foto/GIF que ella quiere usar en WhatsApp
   if (!photos?.length) return null;
   const items = photos.map((p) => parseMedia(p, PHOTO_DEFAULTS));
   return (
     <>
       <div className="photo-grid">
-        {items.map(({ src, opts }, i) => (
-          <div key={src + i} className={`photo-wrap ps-${opts.size}`}>
-            <button
-              className={`photo-cell fit-${effectiveFit(src, opts.fit)}`}
-              onClick={() => setOpen(i)}
-              aria-label={`Ver foto ${i + 1}`}
-            >
-              <img src={src} alt={`Recuerdo ${i + 1}`} loading="lazy" decoding="async" />
-            </button>
-            {opts.dl && <DownloadButton src={src} name={`nuestro-diciembre-${extOf(src, 'jpg') === 'gif' ? 'gif' : 'foto'}-${i + 1}.${extOf(src, 'jpg')}`} />}
-          </div>
+        {items.map((item, i) => (
+          <PhotoItem key={item.src + i} item={item} i={i} onOpen={() => setOpen(i)} onShare={() => setShare(item)} />
         ))}
       </div>
       {open !== null && createPortal(<Lightbox items={items} start={open} onClose={() => setOpen(null)} />, document.body)}
+      {share && createPortal(<WhatsAppShare item={share} onClose={() => setShare(null)} />, document.body)}
     </>
+  );
+}
+
+function fileName(src, i) {
+  const ext = extOf(src, 'jpg');
+  return `nuestro-diciembre-${ext === 'gif' ? 'gif' : 'foto'}-${i + 1}.${ext}`;
+}
+
+function PhotoItem({ item, i, onOpen, onShare }) {
+  const { src, opts } = item;
+  const fit = effectiveFit(src, opts.fit);
+  const [cropped, setCropped] = useState(false);
+  const imgRef = useRef(null);
+
+  // ¿El cuadro le cortó algo a la imagen? Solo entonces se enciende la lucecita del borde
+  function checkCrop() {
+    const img = imgRef.current;
+    if (!img) return;
+    if (fit !== 'cover') { setCropped(false); return; }
+    const box = img.parentElement.getBoundingClientRect();
+    if (!img.naturalWidth || !box.width) return;
+    const ratioImg = img.naturalWidth / img.naturalHeight;
+    const ratioBox = box.width / box.height;
+    setCropped(Math.abs(ratioImg - ratioBox) / ratioBox > 0.04);
+  }
+  // Se vuelve a calcular si cambias el tamaño o la forma (la imagen ya está cargada y no avisa otra vez)
+  useEffect(() => {
+    if (imgRef.current?.complete) checkCrop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fit, opts.size]);
+
+  return (
+    <div className={`photo-wrap ps-${opts.size}`}>
+      <button
+        className={`photo-cell fit-${fit} ${cropped ? 'cropped' : ''}`}
+        onClick={onOpen}
+        aria-label={cropped ? `Ver foto ${i + 1} completa` : `Ver foto ${i + 1}`}
+      >
+        <img ref={imgRef} src={src} alt={`Recuerdo ${i + 1}`} loading="lazy" decoding="async" onLoad={checkCrop} />
+        {cropped && <span className="crop-hint" aria-hidden="true">⤢</span>}
+      </button>
+      <div className="photo-actions">
+        {opts.wa && (
+          <button className="dl-btn wa-btn" onClick={(e) => { e.stopPropagation(); onShare(); }} aria-label="Usar en WhatsApp" title="Usar en WhatsApp">
+            <WhatsAppIcon />
+          </button>
+        )}
+        {opts.dl && <DownloadButton src={src} name={fileName(src, i)} />}
+      </div>
+    </div>
+  );
+}
+
+function WhatsAppIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2c0 1.3.9 2.5 1.1 2.7.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.6-.3z" />
+    </svg>
+  );
+}
+
+/* ---------- 💬 Usar en WhatsApp ----------
+   Se prepara el archivo (sticker 512x512 WebP o el GIF) apenas se abre la ventanita,
+   así el botón "Enviar" puede abrir el menú de compartir del celular al instante.
+   Lo que se comparte es el ARCHIVO, nunca el link del calendario. */
+function WhatsAppShare({ item, onClose }) {
+  const { src, opts } = item;
+  const gif = isGifUrl(src);
+  const fileSrc = !gif && opts.stk ? stickerUrl(src, opts.stk) : src;
+  const name = gif ? 'nuestro-diciembre.gif' : opts.stk ? 'nuestro-diciembre-sticker.webp' : `nuestro-diciembre.${extOf(src, 'jpg')}`;
+  const [file, setFile] = useState(null);
+  const [state, setState] = useState('loading'); // loading | ready | noshare | sent | error
+
+  useEffect(() => {
+    let alive = true;
+    fetch(fileSrc)
+      .then((r) => { if (!r.ok) throw new Error(); return r.blob(); })
+      .then((blob) => {
+        if (!alive) return;
+        const f = new File([blob], name, { type: blob.type || (gif ? 'image/gif' : 'image/webp') });
+        setFile(f);
+        setState(navigator.canShare?.({ files: [f] }) ? 'ready' : 'noshare');
+      })
+      .catch(() => alive && setState('error'));
+    return () => { alive = false; };
+  }, [fileSrc, name, gif]);
+
+  async function send() {
+    try {
+      await navigator.share({ files: [file] });
+      setState('sent');
+    } catch (err) {
+      if (err?.name !== 'AbortError') setState('noshare');
+    }
+  }
+
+  return (
+    <div className="wa-overlay" onClick={onClose}>
+      <div className="wa-sheet" onClick={(e) => e.stopPropagation()}>
+        <button className="lb-close wa-close" onClick={onClose} aria-label="Cerrar">✕</button>
+        <img className="wa-preview" src={fileSrc} alt="" />
+        <h3>{gif ? 'Usa este GIF en WhatsApp' : 'Guárdalo como sticker en WhatsApp'}</h3>
+        <ol className="wa-steps">
+          <li>Toca <b>“Enviar a WhatsApp”</b> y elige el chat <b>“Tú”</b> (mensajes para ti) o a quien quieras.</li>
+          {gif ? (
+            <li>Te llega como GIF animado. Mantenlo presionado y toca <b>⭐ Destacar</b> para encontrarlo siempre.</li>
+          ) : (
+            <>
+              <li>Si te llega como <b>sticker</b>: mantenlo presionado y toca <b>“Agregar a favoritos” ⭐</b>.</li>
+              <li>Si te llega como <b>foto</b>: en un chat toca el ícono de stickers → <b>➕ Crear</b> → elige la imagen.</li>
+            </>
+          )}
+        </ol>
+        {state === 'loading' && <button className="pg-btn" disabled>Preparando…</button>}
+        {state === 'ready' && <button className="pg-btn wa-send" onClick={send}>💬 Enviar a WhatsApp</button>}
+        {state === 'sent' && <p className="wa-ok">¡Listo! Ahora sigue los pasos en WhatsApp 💗</p>}
+        {(state === 'noshare' || state === 'error') && (
+          <>
+            <a className="pg-btn wa-send" href={downloadUrl(fileSrc, name)} download={name}>⬇️ Descargar archivo</a>
+            <p className="wa-note">Este navegador no deja compartir directo. Descárgalo y envíalo desde WhatsApp (📎 → Galería o Documento).</p>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

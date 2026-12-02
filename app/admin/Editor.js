@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabaseBrowser, channelName } from '@/lib/supabaseBrowser';
 import { SPECIALS, prettyDate, allDates } from '@/lib/dates';
-import { parseMedia, buildMedia, VIDEO_DEFAULTS, PHOTO_DEFAULTS, PHOTO_SIZES, PHOTO_FITS } from '@/lib/media';
+import { parseMedia, buildMedia, effectiveFit, isGifUrl, stickerUrl, VIDEO_DEFAULTS, PHOTO_DEFAULTS, PHOTO_SIZES } from '@/lib/media';
 import Preview from './Preview';
 
 const BUCKET = 'calendario';
@@ -28,8 +28,15 @@ const MAX_MB = 50; // límite por archivo del plan gratis de Supabase
 
 // Achica las fotos antes de subirlas (máx. 1600 px, JPG de buena calidad).
 // Una foto de celular de 4 MB queda en ~300 KB y se ve igual de bien en el teléfono de ella.
+// Prepara las fotos antes de subirlas:
+//  - las achica (máx. 1600 px) para que carguen rápido
+//  - SIEMPRE las vuelve a guardar, lo que borra sus datos ocultos (EXIF): la ubicación GPS
+//    de donde se tomó la foto, el modelo del celular, la fecha, etc.
+// Las fotos con transparencia (PNG/WebP) siguen siendo PNG para no perder el fondo transparente.
+// Los GIF no se tocan (se perdería la animación).
 async function compressImage(file) {
-  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.size < 400 * 1024) return file;
+  const type = file.type || '';
+  if (!type.startsWith('image/') || type === 'image/gif') return file;
   try {
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
     const MAX = 1600;
@@ -39,16 +46,49 @@ async function compressImage(file) {
     canvas.height = Math.round(bmp.height * k);
     canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
     bmp.close?.();
-    const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.82));
-    if (!blob || blob.size >= file.size) return file;
-    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+    const keepAlpha = type === 'image/png' || type === 'image/webp';
+    const outType = keepAlpha ? 'image/png' : 'image/jpeg';
+    const blob = await new Promise((r) => canvas.toBlob(r, outType, 0.85));
+    if (!blob) throw new Error('No se pudo preparar la foto');
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + (keepAlpha ? '.png' : '.jpg'), { type: outType });
   } catch {
-    return file; // si el navegador no puede leer la foto, se sube tal cual
+    // Si el navegador no puede leer la foto (por ejemplo HEIC en compu), no se sube con sus datos ocultos
+    throw new Error(`"${file.name}" no se pudo preparar. Prueba exportarla como JPG o PNG y súbela de nuevo.`);
   }
 }
 
-async function uploadFile(original, date) {
-  const file = await compressImage(original);
+// Sticker para WhatsApp: 512x512, fondo transparente, WebP de menos de 100 KB (lo que pide WhatsApp)
+async function makeSticker(src) {
+  const res = await fetch(src);
+  if (!res.ok) throw new Error('No se pudo leer la imagen');
+  const bmp = await createImageBitmap(await res.blob());
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const k = Math.min(496 / bmp.width, 496 / bmp.height);
+  const w = Math.round(bmp.width * k);
+  const h = Math.round(bmp.height * k);
+  canvas.getContext('2d').drawImage(bmp, (512 - w) / 2, (512 - h) / 2, w, h);
+  bmp.close?.();
+  let blob = null;
+  for (const q of [0.9, 0.8, 0.7, 0.6, 0.5, 0.4]) {
+    blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', q));
+    if (!blob || blob.type !== 'image/webp') throw new Error('Este navegador no puede crear stickers (usa Chrome o Edge en la compu)');
+    if (blob.size <= 100 * 1024) break;
+  }
+  return new File([blob], 'sticker.webp', { type: 'image/webp' });
+}
+
+// Tipo de archivo según la extensión, por si el navegador no lo informa
+const MIME_BY_EXT = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg',
+};
+const mimeOf = (file) => file.type || MIME_BY_EXT[(file.name.split('.').pop() || '').toLowerCase()] || '';
+
+async function uploadFile(original, date, { raw = false } = {}) {
+  const file = raw ? original : await compressImage(original);
   const mb = file.size / 1048576;
   if (mb > MAX_MB) {
     throw new Error(
@@ -67,7 +107,7 @@ async function uploadFile(original, date) {
   if (!res.ok) throw new Error(info.error || 'No se pudo preparar la subida');
   const { error } = await supabaseBrowser()
     .storage.from(BUCKET)
-    .uploadToSignedUrl(info.path, info.token, file, { contentType: file.type });
+    .uploadToSignedUrl(info.path, info.token, file, { contentType: mimeOf(file) });
   if (error) throw new Error(error.message);
   return info.publicUrl;
 }
@@ -329,6 +369,27 @@ export default function Editor({ token, today }) {
     await save(next, '✅ Guardado. Mira la vista previa →');
   }
 
+  async function toggleWhatsApp(index) {
+    const { src, opts } = parseMedia(form.photos[index], PHOTO_DEFAULTS);
+    let nextOpts = { ...opts, wa: !opts.wa };
+    if (nextOpts.wa && !isGifUrl(src) && !opts.stk) {
+      setBusy(true);
+      setStatus('Preparando el sticker para WhatsApp…');
+      try {
+        const sticker = await makeSticker(src);
+        const url = await uploadFile(sticker, sel, { raw: true });
+        nextOpts = { ...nextOpts, stk: url.split('/').pop() };
+      } catch (err) {
+        setBusy(false);
+        setStatus(`Error al preparar el sticker: ${err.message}`);
+        return;
+      }
+    }
+    const next = { ...form, photos: form.photos.map((x, j) => (j === index ? buildMedia(src, nextOpts, PHOTO_DEFAULTS) : x)) };
+    setForm(next);
+    await save(next, nextOpts.wa ? '✅ Listo: ella verá el botón 💬 para usarlo en WhatsApp.' : '✅ Botón de WhatsApp quitado.');
+  }
+
   async function toggleOpt(kind, index, key) {
     const defaults = kind === 'videos' ? VIDEO_DEFAULTS : PHOTO_DEFAULTS;
     const { src, opts } = parseMedia(form[kind][index], defaults);
@@ -354,12 +415,19 @@ export default function Editor({ token, today }) {
     setForm(next);
     const ok = await save(next, '🗑️ Borrado. Lo demás sigue igual.');
     if (ok && url) {
-      // Libera el espacio en Supabase (si falla, no pasa nada)
-      fetch('/api/admin/file', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
-      }).catch(() => {});
+      // Libera el espacio en Supabase (si falla, no pasa nada). Si la foto tenía sticker, también se borra.
+      const urls = [url];
+      if (kind === 'photos') {
+        const { src, opts } = parseMedia(url, PHOTO_DEFAULTS);
+        if (opts.stk) urls.push(stickerUrl(src, opts.stk));
+      }
+      for (const u of urls) {
+        fetch('/api/admin/file', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: u }),
+        }).catch(() => {});
+      }
     }
   }
 
@@ -521,12 +589,22 @@ export default function Editor({ token, today }) {
                   <select className="mini-select" value={opts.size} onChange={(e) => setOpt('photos', i, 'size', e.target.value)} disabled={busy} title="Tamaño">
                     {Object.entries(PHOTO_SIZES).map(([k, l]) => <option key={k} value={k}>📐 {l}</option>)}
                   </select>
-                  <select className="mini-select" value={opts.fit} onChange={(e) => setOpt('photos', i, 'fit', e.target.value)} disabled={busy} title="Ajuste">
-                    {Object.entries(PHOTO_FITS).map(([k, l]) => <option key={k} value={k}>🖼️ {l}</option>)}
-                  </select>
+                  <label className="opt small">
+                    <input
+                      type="checkbox"
+                      checked={effectiveFit(src, opts.fit) === 'natural'}
+                      onChange={(e) => setOpt('photos', i, 'fit', e.target.checked ? 'natural' : 'cover')}
+                      disabled={busy}
+                    />
+                    🖼️ Completa (forma original)
+                  </label>
                   <label className="opt small">
                     <input type="checkbox" checked={opts.dl} onChange={() => toggleOpt('photos', i, 'dl')} disabled={busy} />
                     ⬇️ Descargable
+                  </label>
+                  <label className="opt small">
+                    <input type="checkbox" checked={opts.wa} onChange={() => toggleWhatsApp(i)} disabled={busy} />
+                    💬 Usar en WhatsApp
                   </label>
                 </div>
               );
