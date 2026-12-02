@@ -1,0 +1,68 @@
+'use client';
+import { PhotoGrid, youtubeId } from '../c/[token]/Media';
+import { parseMedia, VIDEO_DEFAULTS } from '@/lib/media';
+import { prettyDate, countdownText, SPECIALS } from '@/lib/dates';
+
+// Vista previa "tipo celular" de un día, tal como lo verá ella.
+// Solo existe en tu panel. Se actualiza en vivo mientras editas.
+// (Los videos se muestran como miniaturas quietas, para que no suenen mientras editas.)
+export default function Preview({ date, form, extras }) {
+  const special = SPECIALS[date];
+  const day = Number(date.slice(8));
+  return (
+    <aside className="preview">
+      <div className="preview-head">
+        <b>📱 Vista previa</b>
+        <small>Así lo verá ella en su celular</small>
+      </div>
+      <div className="phone">
+        <div className="phone-screen">
+          <article className="modal preview-modal">
+            <p className="m-date">{prettyDate(date)}</p>
+            {special && <p className="m-special">{special.emoji} {special.label}</p>}
+            <h2>{form.title || `Día ${day}`}</h2>
+            {countdownText(date) && <p className="m-count">{countdownText(date)}</p>}
+            {form.message && <p className="m-text">{form.message}</p>}
+
+            {extras.secret_on && extras.secret.trim() && (
+              <div className="secret-hold preview-static">
+                <span className="sh-text">
+                  {extras.secret_mode === 'scratch' ? '🪙 Tarjeta para raspar (mensaje secreto)' : '💗 Mantén presionado para descubrir un secreto'}
+                </span>
+              </div>
+            )}
+
+            <PhotoGrid photos={form.photos} />
+
+            {form.videos.length > 0 && (
+              <div className="preview-videos">
+                {form.videos.map((v, i) => {
+                  const { src, opts } = parseMedia(v, VIDEO_DEFAULTS);
+                  const yt = youtubeId(src);
+                  return (
+                    <div key={v + i} className="preview-video">
+                      {yt
+                        ? <img src={`https://i.ytimg.com/vi/${yt}/mqdefault.jpg`} alt="" />
+                        : <video src={`${src}#t=0.5`} preload="metadata" muted playsInline />}
+                      <span className="pv-tag">
+                        {yt ? '▶️ YouTube' : `🎬 Video${opts.auto ? ' · arranca solo' : ''}${opts.loop ? ' · se repite' : ''}${!opts.sound ? ' · sin sonido' : ''}`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {form.music_url && <p className="preview-music">🎵 Este día tiene canción (suena al abrirlo)</p>}
+            <p className="m-sign">Siempre tuyo ❤️</p>
+          </article>
+          {extras.pass_on && (
+            <div className="preview-lock">
+              🔐 Con contraseña: ella verá esto recién después de escribir la clave
+            </div>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+}

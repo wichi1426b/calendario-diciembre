@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { parseMedia, downloadUrl, VIDEO_DEFAULTS, PHOTO_DEFAULTS } from '@/lib/media';
+import { parseMedia, downloadUrl, effectiveFit, VIDEO_DEFAULTS, PHOTO_DEFAULTS } from '@/lib/media';
 
 export function youtubeId(url) {
   const m = String(url || '').match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);
@@ -38,11 +38,11 @@ export function PhotoGrid({ photos }) {
   const items = photos.map((p) => parseMedia(p, PHOTO_DEFAULTS));
   return (
     <>
-      <div className={`photo-grid ${items.length === 1 ? 'single' : ''}`}>
+      <div className="photo-grid">
         {items.map(({ src, opts }, i) => (
-          <div key={src + i} className="photo-wrap">
+          <div key={src + i} className={`photo-wrap ps-${opts.size}`}>
             <button
-              className={`photo-cell ${/\.gif$/i.test(src.split('?')[0]) ? 'is-gif' : ''}`}
+              className={`photo-cell fit-${effectiveFit(src, opts.fit)}`}
               onClick={() => setOpen(i)}
               aria-label={`Ver foto ${i + 1}`}
             >

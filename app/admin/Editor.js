@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabaseBrowser, channelName } from '@/lib/supabaseBrowser';
 import { SPECIALS, prettyDate, allDates } from '@/lib/dates';
-import { parseMedia, buildMedia, VIDEO_DEFAULTS, PHOTO_DEFAULTS } from '@/lib/media';
+import { parseMedia, buildMedia, VIDEO_DEFAULTS, PHOTO_DEFAULTS, PHOTO_SIZES, PHOTO_FITS } from '@/lib/media';
+import Preview from './Preview';
 
 const BUCKET = 'calendario';
 
@@ -319,6 +320,15 @@ export default function Editor({ token, today }) {
   }
 
   // Cambia una opción (check) de una foto o video y lo guarda al instante.
+  // Cambia una opción con valor (tamaño o ajuste de una foto) y lo guarda al instante.
+  async function setOpt(kind, index, key, value) {
+    const defaults = kind === 'videos' ? VIDEO_DEFAULTS : PHOTO_DEFAULTS;
+    const { src, opts } = parseMedia(form[kind][index], defaults);
+    const next = { ...form, [kind]: form[kind].map((x, j) => (j === index ? buildMedia(src, { ...opts, [key]: value }, defaults) : x)) };
+    setForm(next);
+    await save(next, '✅ Guardado. Mira la vista previa →');
+  }
+
   async function toggleOpt(kind, index, key) {
     const defaults = kind === 'videos' ? VIDEO_DEFAULTS : PHOTO_DEFAULTS;
     const { src, opts } = parseMedia(form[kind][index], defaults);
@@ -508,6 +518,12 @@ export default function Editor({ token, today }) {
                     {isGif(src) && <span className="thumb-tag">GIF</span>}
                     <button onClick={() => removeItem('photos', i)} disabled={busy} aria-label="Borrar foto">✕</button>
                   </div>
+                  <select className="mini-select" value={opts.size} onChange={(e) => setOpt('photos', i, 'size', e.target.value)} disabled={busy} title="Tamaño">
+                    {Object.entries(PHOTO_SIZES).map(([k, l]) => <option key={k} value={k}>📐 {l}</option>)}
+                  </select>
+                  <select className="mini-select" value={opts.fit} onChange={(e) => setOpt('photos', i, 'fit', e.target.value)} disabled={busy} title="Ajuste">
+                    {Object.entries(PHOTO_FITS).map(([k, l]) => <option key={k} value={k}>🖼️ {l}</option>)}
+                  </select>
                   <label className="opt small">
                     <input type="checkbox" checked={opts.dl} onChange={() => toggleOpt('photos', i, 'dl')} disabled={busy} />
                     ⬇️ Descargable
@@ -640,6 +656,8 @@ export default function Editor({ token, today }) {
             <span className="status">{status}</span>
           </div>
         </section>
+
+        <Preview date={sel} form={form} extras={ex} />
       </div>
     </main>
   );
