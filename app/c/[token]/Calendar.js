@@ -5,6 +5,7 @@ import {
   dayNumber, prettyDate, shortMonth, startOffset, countdownText, daysBetween, START, END,
 } from '@/lib/dates';
 import { PhotoGrid, VideoCarousel, MusicButton, BackgroundMusic } from './Media';
+import Unlock from './Unlock';
 
 const WEEK = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
@@ -42,6 +43,8 @@ function Snow() {
 export default function Calendar({ token, initial }) {
   const [cal, setCal] = useState(initial);
   const [openDay, setOpenDay] = useState(null);
+  const [unlocking, setUnlocking] = useState(false);
+  const endUnlock = useCallback(() => setUnlocking(false), []);
   const [toast, setToast] = useState('');
 
   const refresh = useCallback(async () => {
@@ -89,6 +92,10 @@ export default function Calendar({ token, initial }) {
       showToast(n === 1 ? 'Se abre mañana 🔒 ¡Paciencia! ❤️' : `Se abre en ${n} días 🔒 ¡Paciencia! ❤️`);
       return;
     }
+    // El mensaje se prepara ya (escondido) para que la canción del día pueda arrancar con este toque;
+    // encima va la animación del candado. Si ella prefiere menos movimiento, se abre directo.
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    setUnlocking(!reduce);
     setOpenDay(day.date);
     if (!cal.preview && !day.opened) {
       fetch('/api/open', {
@@ -163,7 +170,7 @@ export default function Calendar({ token, initial }) {
 
       {selected && !selected.locked && (
         <div className="overlay" onClick={() => setOpenDay(null)}>
-          <article className="modal" onClick={(e) => e.stopPropagation()}>
+          <article className={`modal ${unlocking ? 'wait' : 'reveal'}`} onClick={(e) => e.stopPropagation()}>
             <button className="close" onClick={() => setOpenDay(null)} aria-label="Cerrar">✕</button>
             <MusicButton key={selected.date} src={selected.music_url} />
             <p className="m-date">{prettyDate(selected.date)}</p>
@@ -179,6 +186,14 @@ export default function Calendar({ token, initial }) {
             <p className="m-sign">Siempre tuyo ❤️</p>
           </article>
         </div>
+      )}
+
+      {selected && unlocking && (
+        <Unlock
+          label={`Día ${dayNumber(selected.date)}`}
+          emoji={selected.special?.emoji}
+          onDone={endUnlock}
+        />
       )}
 
       {toast && <div className="toast">{toast}</div>}

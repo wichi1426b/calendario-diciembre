@@ -219,3 +219,59 @@ button { font: inherit; cursor: pointer; }
 .video-row input { flex: 1; min-width: 0; }
 .save-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
 .status { color: var(--muted); font-size: 14px; }
+
+/* ---------- Animación del candado al abrir un día ---------- */
+.modal.wait { opacity: 0; animation: none; pointer-events: none; }
+.modal.reveal { animation: up .38s cubic-bezier(.2, .9, .3, 1.2); }
+
+.unlock {
+  position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 18px;
+  background: radial-gradient(420px 420px at 50% 45%, rgba(107, 29, 54, .55), rgba(20, 6, 11, .82));
+  animation: unlock-out .25s ease 0.9s forwards;
+}
+.unlock-stage { position: relative; width: 150px; height: 150px; display: grid; place-items: center; }
+.unlock-lock {
+  width: 92px; height: 115px; position: relative; z-index: 2;
+  filter: drop-shadow(0 10px 26px rgba(243, 201, 105, .45));
+  animation: lock-in .28s cubic-bezier(.2, .9, .3, 1.4) both, lock-pop .3s ease .78s forwards;
+}
+.unlock-lock svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.unlock-shake { width: 100%; height: 100%; animation: lock-shake .3s ease .28s both; }
+.unlock-shackle {
+  transform-box: fill-box; transform-origin: 100% 100%;
+  animation: shackle-open .3s cubic-bezier(.3, 1.6, .5, 1) .55s both;
+}
+.unlock-hole { animation: hole-glow .3s ease .55s both; }
+.unlock-burst { position: absolute; inset: 0; z-index: 1; }
+.unlock-burst i {
+  position: absolute; left: 50%; top: 50%; width: 4px; height: 70px; margin: -70px 0 0 -2px;
+  transform-origin: 50% 100%; border-radius: 4px;
+  background: linear-gradient(to top, rgba(255, 225, 153, 0), #ffe199 60%, #fff);
+}
+.unlock-burst { opacity: 0; animation: burst .45s ease-out .72s both; }
+.unlock-flash {
+  position: absolute; inset: -40%; border-radius: 50%; z-index: 3; opacity: 0;
+  background: radial-gradient(circle, #fff 0%, rgba(255, 230, 170, .85) 25%, rgba(255, 122, 154, 0) 65%);
+  animation: flash .4s ease-out .74s both;
+}
+.unlock-label {
+  margin: 0; font-family: Georgia, serif; font-style: italic; font-size: 26px; color: var(--cream);
+  text-shadow: 0 2px 14px rgba(255, 122, 154, .5); animation: fade .3s ease .1s both;
+}
+
+@keyframes lock-in { from { transform: scale(.4) translateY(30px); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes lock-shake {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-9deg); } 50% { transform: rotate(8deg); } 75% { transform: rotate(-5deg); }
+}
+@keyframes shackle-open { from { transform: translateY(0) rotate(0); } to { transform: translateY(-9px) rotate(28deg); } }
+@keyframes hole-glow { to { fill: #fff6ec; } }
+@keyframes lock-pop { to { transform: scale(1.35); opacity: 0; } }
+@keyframes burst { 0% { opacity: 0; transform: scale(.3); } 35% { opacity: 1; } 100% { opacity: 0; transform: scale(1.5); } }
+@keyframes flash { 0% { opacity: 0; transform: scale(.3); } 40% { opacity: 1; } 100% { opacity: 0; transform: scale(1.4); } }
+@keyframes unlock-out { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .unlock, .unlock * { animation-duration: .01s !important; animation-delay: 0s !important; }
+}
