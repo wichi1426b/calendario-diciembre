@@ -6,6 +6,7 @@ import {
 } from '@/lib/dates';
 import { PhotoGrid, VideoCarousel, MusicButton, BackgroundMusic } from './Media';
 import Unlock from './Unlock';
+import { Countdown, SecretHold, SecretScratch, PasswordGate } from './Extras';
 
 const WEEK = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
@@ -44,6 +45,8 @@ export default function Calendar({ token, initial }) {
   const [cal, setCal] = useState(initial);
   const [openDay, setOpenDay] = useState(null);
   const [unlocking, setUnlocking] = useState(false);
+  // Días con contraseña que ella ya abrió (su contenido llega recién al acertar la clave)
+  const [unlockedDays, setUnlockedDays] = useState({});
   // Flechita "¡Toca aquí!": se muestra en el día de hoy hasta que ella lo abra en este celular.
   // (Se guarda en el celular, así no se esconde si tú lo abres desde el tuyo para probar.)
   const [hintDate, setHintDate] = useState(null);
@@ -110,7 +113,9 @@ export default function Calendar({ token, initial }) {
   }, [cal.today]);
 
   // Mantiene abierto el día seleccionado con su contenido más reciente.
-  const selected = openDay ? cal.days.find((d) => d.date === openDay) : null;
+  const base = openDay ? cal.days.find((d) => d.date === openDay) : null;
+  const selected = base ? (unlockedDays[base.date] || base) : null;
+  const needsPassword = Boolean(selected?.protected);
 
   function showToast(text) {
     setToast(text);
@@ -156,6 +161,7 @@ export default function Calendar({ token, initial }) {
         <p className="eyebrow">Diciembre 2026</p>
         <h1>Nuestro Diciembre</h1>
         <p className="sub">{headline}</p>
+        {cal.countdown && <Countdown today={cal.today} onZero={refresh} />}
         {cal.preview && <p className="preview-badge">Vista previa del programador: todo desbloqueado</p>}
       </header>
 
@@ -188,6 +194,7 @@ export default function Calendar({ token, initial }) {
                 <span className="num">{dayNumber(day.date)}</span>
                 {isJan && <span className="mon">{shortMonth(day.date)}</span>}
                 {day.special && <span className="emo">{day.special.emoji}</span>}
+                {day.protected && <span className="pw-badge" aria-label="Con contraseña">🔐</span>}
                 {hint && (
                   <span className={`tap-hint ${col === 0 ? 'left' : col === 6 ? 'right' : ''}`} aria-hidden="true">
                     <span className="tap-bubble">¡Toca aquí!</span>
@@ -215,19 +222,38 @@ export default function Calendar({ token, initial }) {
         <div className="overlay" onClick={() => setOpenDay(null)}>
           <article className={`modal ${unlocking ? 'wait' : 'reveal'}`} onClick={(e) => e.stopPropagation()}>
             <button className="close" onClick={() => setOpenDay(null)} aria-label="Cerrar">✕</button>
-            <MusicButton key={selected.date} src={selected.music_url} />
-            <p className="m-date">{prettyDate(selected.date)}</p>
-            {selected.special && (
-              <p className="m-special">{selected.special.emoji} {selected.special.label}</p>
-            )}
-            <h2>{selected.title || `Día ${dayNumber(selected.date)}`}</h2>
-            {countdownText(selected.date) && <p className="m-count">{countdownText(selected.date)}</p>}
-            {selected.message && <p className="m-text">{selected.message}</p>}
+            {needsPassword ? (
+              <PasswordGate
+                token={token}
+                date={selected.date}
+                hint={selected.hint}
+                ready={!unlocking}
+                onUnlocked={(day) => setUnlockedDays((m) => ({ ...m, [day.date]: day }))}
+              />
+            ) : (
+              <>
+                <MusicButton key={selected.date} src={selected.music_url} />
+                <p className="m-date">{prettyDate(selected.date)}</p>
+                {selected.special && (
+                  <p className="m-special">{selected.special.emoji} {selected.special.label}</p>
+                )}
+                <h2>{selected.title || `Día ${dayNumber(selected.date)}`}</h2>
+                {countdownText(selected.date) && <p className="m-count">{countdownText(selected.date)}</p>}
+                {selected.message && <p className="m-text">{selected.message}</p>}
 
-            {/* Fotos y videos se montan cuando termina el candado, para que la animación vaya fluida */}
-            {!unlocking && <PhotoGrid photos={selected.photos} />}
-            {!unlocking && <VideoCarousel videos={selected.videos} />}
-            <p className="m-sign">Siempre tuyo ❤️</p>
+                {/* Mensaje secreto (mantener presionado o raspar) */}
+                {!unlocking && selected.secret && (
+                  selected.secret.mode === 'scratch'
+                    ? <SecretScratch key={selected.date} text={selected.secret.text} />
+                    : <SecretHold key={selected.date} text={selected.secret.text} />
+                )}
+
+                {/* Fotos y videos se montan cuando termina el candado, para que la animación vaya fluida */}
+                {!unlocking && <PhotoGrid photos={selected.photos} />}
+                {!unlocking && <VideoCarousel videos={selected.videos} />}
+                <p className="m-sign">Siempre tuyo ❤️</p>
+              </>
+            )}
           </article>
         </div>
       )}

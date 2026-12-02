@@ -12,6 +12,8 @@ function youtubeId(url) {
 }
 const EMPTY = { title: '', message: '', photos: [], videos: [], music_url: '' };
 
+const EXTRA_EMPTY = { secret_on: false, secret: '', secret_mode: 'hold', pass_on: false, password: '', hint: '' };
+
 const MAX_MB = 50; // límite por archivo del plan gratis de Supabase
 
 // Achica las fotos antes de subirlas (máx. 1600 px, JPG de buena calidad).
@@ -95,8 +97,84 @@ export default function Editor({ token, today }) {
   const [bgBusy, setBgBusy] = useState(false);
   useEffect(() => {
     fetch('/api/admin/settings', { cache: 'no-store' })
-      .then((r) => r.json()).then((d) => setBg(d.bg_music_url || '')).catch(() => {});
+      .then((r) => r.json())
+      .then((d) => {
+        setBg(d.bg_music_url || '');
+        setCountdown(Boolean(d.countdown));
+        setAllExtras(d.days || {});
+      })
+      .catch(() => {});
   }, []);
+
+  // ---------- Opciones generales: cuenta regresiva ----------
+  const [countdown, setCountdown] = useState(false);
+  async function toggleCountdown() {
+    const nextVal = !countdown;
+    setCountdown(nextVal);
+    setBgStatus('Guardando…');
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ countdown: nextVal }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'No se pudo guardar');
+      channelRef.current?.send({ type: 'broadcast', event: 'refresh', payload: {} });
+      setBgStatus(nextVal ? '✅ Cuenta regresiva activada.' : '✅ Cuenta regresiva desactivada.');
+    } catch (err) {
+      setCountdown(!nextVal);
+      setBgStatus(`Error: ${err.message}`);
+    }
+  }
+
+  // ---------- Extras de cada día: mensaje secreto y contraseña ----------
+  const [allExtras, setAllExtras] = useState({});
+  const [ex, setEx] = useState(EXTRA_EMPTY);
+  useEffect(() => { setEx({ ...EXTRA_EMPTY, ...(allExtras[sel] || {}) }); }, [sel, allExtras]);
+  const setX = (k, v) => setEx((e) => ({ ...e, [k]: v }));
+
+  async function saveExtras(next = ex, okMsg = '✅ Extras guardados.') {
+    if (next.pass_on && !String(next.password || '').trim()) {
+      setStatus('🔐 Escribe la contraseña y luego presiona "Guardar día".');
+      return false;
+    }
+    try {
+      const res = await fetch('/api/admin/extras', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: sel, ...next }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || 'No se pudo guardar');
+      setAllExtras((m) => ({ ...m, [sel]: d.extras }));
+      channelRef.current?.send({ type: 'broadcast', event: 'refresh', payload: { date: sel } });
+      setStatus(okMsg);
+      return true;
+    } catch (err) {
+      setStatus(`Error: ${err.message}`);
+      return false;
+    }
+  }
+
+  async function toggleExtra(key) {
+    const next = { ...ex, [key]: !ex[key] };
+    setEx(next);
+    // Al activar, si falta escribir el texto o la contraseña, se guarda con el botón "Guardar día"
+    if (next[key] && key === 'pass_on' && !next.password.trim()) {
+      setStatus('🔐 Escribe la contraseña y luego presiona "Guardar día".');
+      return;
+    }
+    if (next[key] && key === 'secret_on' && !next.secret.trim()) {
+      setStatus('🤫 Escribe el mensaje secreto y luego presiona "Guardar día".');
+      return;
+    }
+    await saveExtras(next, next[key] ? '✅ Activado y guardado.' : '✅ Desactivado y guardado.');
+  }
+
+  async function saveAll() {
+    const ok = await save();
+    if (ok) await saveExtras(ex, '✅ Día guardado. Ella ya lo ve actualizado.');
+  }
 
   async function saveBg(url, okMsg) {
     setBgBusy(true);
@@ -295,6 +373,10 @@ export default function Editor({ token, today }) {
             >Usar link</button>
           </div>
         </div>
+        <label className="opt big">
+          <input type="checkbox" checked={countdown} onChange={toggleCountdown} />
+          ⏳ Mostrar cuenta regresiva hasta la próxima sorpresa (todos los días)
+        </label>
         {bgStatus && <p className="status">{bgStatus}</p>}
       </div>
 
@@ -317,6 +399,8 @@ export default function Editor({ token, today }) {
                   {r?.videos?.length || r?.video_url ? ' 🎬' : ''}
                   {r?.music_url ? ' 🎵' : ''}
                   {r?.opened_at ? ' 👀' : ''}
+                  {allExtras[d]?.secret_on ? ' 🤫' : ''}
+                  {allExtras[d]?.pass_on ? ' 🔐' : ''}
                 </span>
               </button>
             );
@@ -425,8 +509,58 @@ export default function Editor({ token, today }) {
             <p className="hint">Sin canción. Sube un mp3 o un audio tuyo:</p>
           )}
           <input type="file" accept="audio/*" onChange={(e) => onUpload(e, 'music_url')} disabled={busy} />
+          <div className="extras">
+            <h3>✨ Extras de este día</h3>
+
+            <label className="opt">
+              <input type="checkbox" checked={ex.secret_on} onChange={() => toggleExtra('secret_on')} disabled={busy} />
+              🤫 Mensaje secreto
+            </label>
+            {ex.secret_on && (
+              <div className="extra-box">
+                <textarea
+                  rows={3}
+                  placeholder="Lo que ella descubrirá…"
+                  value={ex.secret}
+                  onChange={(e) => setX('secret', e.target.value)}
+                />
+                <div className="radio-row">
+                  <label className="opt">
+                    <input type="radio" name="secret_mode" checked={ex.secret_mode === 'hold'} onChange={() => setX('secret_mode', 'hold')} />
+                    💗 Mantener presionado
+                  </label>
+                  <label className="opt">
+                    <input type="radio" name="secret_mode" checked={ex.secret_mode === 'scratch'} onChange={() => setX('secret_mode', 'scratch')} />
+                    🪙 Raspar (tarjeta de lotería)
+                  </label>
+                </div>
+              </div>
+            )}
+
+            <label className="opt">
+              <input type="checkbox" checked={ex.pass_on} onChange={() => toggleExtra('pass_on')} disabled={busy} />
+              🔐 Día con contraseña (la sorpresa más especial)
+            </label>
+            {ex.pass_on && (
+              <div className="extra-box">
+                <input
+                  placeholder="Contraseña (ej. 14/02 o el nombre de nuestro lugar)"
+                  value={ex.password}
+                  onChange={(e) => setX('password', e.target.value)}
+                  autoComplete="off"
+                />
+                <input
+                  placeholder="Pista para ella (opcional)"
+                  value={ex.hint}
+                  onChange={(e) => setX('hint', e.target.value)}
+                />
+                <p className="hint">No importan mayúsculas, tildes ni espacios. Todo el contenido de este día queda escondido hasta que ella acierte.</p>
+              </div>
+            )}
+          </div>
+
           <div className="save-row">
-            <button className="btn primary" onClick={() => save()} disabled={busy}>Guardar título y mensaje</button>
+            <button className="btn primary" onClick={saveAll} disabled={busy}>Guardar día</button>
             <span className="status">{status}</span>
           </div>
         </section>
