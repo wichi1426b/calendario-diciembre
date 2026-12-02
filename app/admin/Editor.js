@@ -21,6 +21,8 @@ function fmtVisit(t) {
   });
 }
 
+const isGif = (name) => /\.gif($|[?#])/i.test(String(name || ''));
+
 const MAX_MB = 50; // límite por archivo del plan gratis de Supabase
 
 // Achica las fotos antes de subirlas (máx. 1600 px, JPG de buena calidad).
@@ -301,14 +303,18 @@ export default function Editor({ token, today }) {
       setStatus(`Subiendo ${i + 1} de ${files.length}…`);
       try {
         const url = await uploadFile(file, sel);
-        if (kind === 'photos' || kind === 'videos') next = { ...next, [kind]: [...next[kind], url] };
+        const target = kind === 'videos' && isGif(file.name) ? 'photos' : kind;
+        if (target === 'photos' || target === 'videos') next = { ...next, [target]: [...next[target], url] };
         else next = { ...next, [kind]: url };
       } catch (err) {
         fallo = `"${file.name}" no se pudo subir (${err.message}).`;
       }
     }
     setForm(next);
-    const ok = await save(next, fallo ? `⚠️ Lo demás se guardó, pero ${fallo}` : '✅ Subido y guardado. Ella ya lo ve.');
+    const gifsMovidos = kind === 'videos' && files.some((f) => isGif(f.name));
+    const ok = await save(next, fallo
+      ? `⚠️ Lo demás se guardó, pero ${fallo}`
+      : gifsMovidos ? '✅ Subido. Los GIF quedaron en "Fotos y GIFs" (se ven animados).' : '✅ Subido y guardado. Ella ya lo ve.');
     if (!ok) setBusy(false);
   }
 
@@ -491,7 +497,7 @@ export default function Editor({ token, today }) {
           <label>Mensaje</label>
           <textarea rows={7} value={form.message} onChange={(e) => set('message', e.target.value)} />
 
-          <label>Fotos</label>
+          <label>Fotos y GIFs</label>
           <div className="thumbs">
             {form.photos.map((p, i) => {
               const { src, opts } = parseMedia(p, PHOTO_DEFAULTS);
@@ -499,6 +505,7 @@ export default function Editor({ token, today }) {
                 <div key={p + i} className="thumb-wrap">
                   <div className="thumb">
                     <img src={src} alt="" />
+                    {isGif(src) && <span className="thumb-tag">GIF</span>}
                     <button onClick={() => removeItem('photos', i)} disabled={busy} aria-label="Borrar foto">✕</button>
                   </div>
                   <label className="opt small">
@@ -509,7 +516,7 @@ export default function Editor({ token, today }) {
               );
             })}
           </div>
-          <input type="file" accept="image/*" multiple onChange={(e) => onUpload(e, 'photos')} disabled={busy} />
+          <input type="file" accept="image/*,.gif" multiple onChange={(e) => onUpload(e, 'photos')} disabled={busy} />
 
           <label>Videos (sube archivos o pega links de YouTube)</label>
           {form.videos.length > 0 && (
@@ -566,7 +573,7 @@ export default function Editor({ token, today }) {
               }}
             >Agregar</button>
           </div>
-          <input type="file" accept="video/*" multiple onChange={(e) => onUpload(e, 'videos')} disabled={busy} />
+          <input type="file" accept="video/*,.gif,image/gif" multiple onChange={(e) => onUpload(e, 'videos')} disabled={busy} />
 
           <label>Música</label>
           {form.music_url ? (

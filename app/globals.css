@@ -425,3 +425,7 @@ html.lite .cell.today { animation: none; }
 .v-time { color: var(--gold); font-variant-numeric: tabular-nums; }
 .v-dev { color: var(--muted); }
 @media (max-width: 640px) { .visits-list li { grid-template-columns: 1fr; gap: 2px; } }
+
+/* ---------- GIFs: se ven completos (sin recortar), sobre fondo suave ---------- */
+.photo-cell.is-gif { background: #f6e6dc; }
+.photo-cell.is-gif img { object-fit: contain; }

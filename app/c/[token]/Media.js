@@ -41,10 +41,14 @@ export function PhotoGrid({ photos }) {
       <div className={`photo-grid ${items.length === 1 ? 'single' : ''}`}>
         {items.map(({ src, opts }, i) => (
           <div key={src + i} className="photo-wrap">
-            <button className="photo-cell" onClick={() => setOpen(i)} aria-label={`Ver foto ${i + 1}`}>
+            <button
+              className={`photo-cell ${/\.gif$/i.test(src.split('?')[0]) ? 'is-gif' : ''}`}
+              onClick={() => setOpen(i)}
+              aria-label={`Ver foto ${i + 1}`}
+            >
               <img src={src} alt={`Recuerdo ${i + 1}`} loading="lazy" decoding="async" />
             </button>
-            {opts.dl && <DownloadButton src={src} name={`nuestro-diciembre-foto-${i + 1}.${extOf(src, 'jpg')}`} />}
+            {opts.dl && <DownloadButton src={src} name={`nuestro-diciembre-${extOf(src, 'jpg') === 'gif' ? 'gif' : 'foto'}-${i + 1}.${extOf(src, 'jpg')}`} />}
           </div>
         ))}
       </div>
@@ -85,7 +89,7 @@ function Lightbox({ items, start, onClose }) {
       <button className="lb-close" onClick={onClose} aria-label="Cerrar">✕</button>
       {opts.dl && (
         <div className="lb-dl">
-          <DownloadButton src={src} name={`nuestro-diciembre-foto-${i + 1}.${extOf(src, 'jpg')}`} />
+          <DownloadButton src={src} name={`nuestro-diciembre-${extOf(src, 'jpg') === 'gif' ? 'gif' : 'foto'}-${i + 1}.${extOf(src, 'jpg')}`} />
         </div>
       )}
       {items.length > 1 && (
