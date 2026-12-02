@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabaseBrowser, channelName } from '@/lib/supabaseBrowser';
 import { SPECIALS, prettyDate, allDates } from '@/lib/dates';
+import { parseMedia, buildMedia, VIDEO_DEFAULTS, PHOTO_DEFAULTS } from '@/lib/media';
 
 const BUCKET = 'calendario';
 
@@ -205,6 +206,16 @@ export default function Editor({ token, today }) {
     if (!ok) setBusy(false);
   }
 
+  // Cambia una opción (check) de una foto o video y lo guarda al instante.
+  async function toggleOpt(kind, index, key) {
+    const defaults = kind === 'videos' ? VIDEO_DEFAULTS : PHOTO_DEFAULTS;
+    const { src, opts } = parseMedia(form[kind][index], defaults);
+    const nextOpts = { ...opts, [key]: !opts[key] };
+    const next = { ...form, [kind]: form[kind].map((x, j) => (j === index ? buildMedia(src, nextOpts, defaults) : x)) };
+    setForm(next);
+    await save(next, '✅ Opción guardada. Ella ya lo ve así.');
+  }
+
   // Borra una foto, un video o la canción sin tocar lo demás, y lo guarda al instante.
   async function removeItem(kind, index) {
     const label = kind === 'photos' ? 'esta foto' : kind === 'videos' ? 'este video' : 'la canción';
@@ -329,31 +340,64 @@ export default function Editor({ token, today }) {
 
           <label>Fotos</label>
           <div className="thumbs">
-            {form.photos.map((src, i) => (
-              <div key={src + i} className="thumb">
-                <img src={src} alt="" />
-                <button onClick={() => removeItem('photos', i)} disabled={busy} aria-label="Borrar foto">✕</button>
-              </div>
-            ))}
+            {form.photos.map((p, i) => {
+              const { src, opts } = parseMedia(p, PHOTO_DEFAULTS);
+              return (
+                <div key={p + i} className="thumb-wrap">
+                  <div className="thumb">
+                    <img src={src} alt="" />
+                    <button onClick={() => removeItem('photos', i)} disabled={busy} aria-label="Borrar foto">✕</button>
+                  </div>
+                  <label className="opt small">
+                    <input type="checkbox" checked={opts.dl} onChange={() => toggleOpt('photos', i, 'dl')} disabled={busy} />
+                    ⬇️ Descargable
+                  </label>
+                </div>
+              );
+            })}
           </div>
           <input type="file" accept="image/*" multiple onChange={(e) => onUpload(e, 'photos')} disabled={busy} />
 
           <label>Videos (sube archivos o pega links de YouTube)</label>
           {form.videos.length > 0 && (
-            <div className="thumbs">
-              {form.videos.map((v, i) => (
-                <div key={v + i} className="thumb">
-                  {youtubeId(v) ? (
-                    <img src={`https://i.ytimg.com/vi/${youtubeId(v)}/mqdefault.jpg`} alt="" />
-                  ) : v.startsWith('http') && !v.includes('youtu') ? (
-                    <video src={`${v}#t=0.5`} preload="metadata" muted playsInline />
-                  ) : (
-                    <div className="thumb-link">{v || 'link vacío'}</div>
-                  )}
-                  <span className="thumb-tag">🎬</span>
-                  <button onClick={() => removeItem('videos', i)} disabled={busy} aria-label="Borrar video">✕</button>
-                </div>
-              ))}
+            <div className="video-list">
+              {form.videos.map((v, i) => {
+                const { src, opts } = parseMedia(v, VIDEO_DEFAULTS);
+                const yt = youtubeId(src);
+                return (
+                  <div key={v + i} className="video-item">
+                    <div className="thumb">
+                      {yt ? (
+                        <img src={`https://i.ytimg.com/vi/${yt}/mqdefault.jpg`} alt="" />
+                      ) : src.startsWith('http') ? (
+                        <video src={`${src}#t=0.5`} preload="metadata" muted playsInline />
+                      ) : (
+                        <div className="thumb-link">{src || 'link vacío'}</div>
+                      )}
+                      <span className="thumb-tag">{yt ? '▶️ YouTube' : '🎬'}</span>
+                      <button onClick={() => removeItem('videos', i)} disabled={busy} aria-label="Borrar video">✕</button>
+                    </div>
+                    {yt ? (
+                      <p className="hint">Los videos de YouTube usan su propio reproductor: ella le da play y pausa ahí.</p>
+                    ) : (
+                      <div className="opts">
+                        {[
+                          ['auto', '▶️ Arranca solo al abrir el día'],
+                          ['loop', '🔁 Se repite hasta que ella cierre'],
+                          ['keep', '🎶 La música sigue sonando'],
+                          ['sound', '🔊 Con sonido del video'],
+                          ['dl', '⬇️ Ella puede descargarlo'],
+                        ].map(([k, label]) => (
+                          <label key={k} className="opt">
+                            <input type="checkbox" checked={opts[k]} onChange={() => toggleOpt('videos', i, k)} disabled={busy} />
+                            {label}
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
           <div className="video-row">

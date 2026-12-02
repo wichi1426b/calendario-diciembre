@@ -11,7 +11,7 @@ export async function DELETE(req) {
   const i = String(url || '').indexOf(marker);
   if (i === -1) return NextResponse.json({ ok: true, skipped: true });
 
-  const path = decodeURIComponent(String(url).slice(i + marker.length).split('?')[0]);
+  const path = decodeURIComponent(String(url).slice(i + marker.length).split('#')[0].split('?')[0]);
   if (!/^(?:[0-9-]+|fondo|general)\/[\w-]+\.[a-z0-9]+$/i.test(path)) {
     return NextResponse.json({ ok: true, skipped: true });
   }

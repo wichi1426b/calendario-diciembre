@@ -1,34 +1,62 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { parseMedia, downloadUrl, VIDEO_DEFAULTS, PHOTO_DEFAULTS } from '@/lib/media';
 
 export function youtubeId(url) {
   const m = String(url || '').match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);
   return m ? m[1] : null;
 }
 
+/* ---------- Botón de descarga (solo si tú lo permitiste) ---------- */
+function extOf(src, fallback) {
+  const m = src.split('?')[0].match(/\.([a-z0-9]{2,5})$/i);
+  return m ? m[1].toLowerCase() : fallback;
+}
+
+function DownloadButton({ src, name }) {
+  return (
+    <a
+      className="dl-btn"
+      href={downloadUrl(src, name)}
+      download={name}
+      onClick={(e) => e.stopPropagation()}
+      aria-label="Descargar"
+      title="Descargar"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </a>
+  );
+}
+
 /* ---------- Fotos: cuadrícula 2x2 + vista ampliada ---------- */
 export function PhotoGrid({ photos }) {
   const [open, setOpen] = useState(null);
   if (!photos?.length) return null;
+  const items = photos.map((p) => parseMedia(p, PHOTO_DEFAULTS));
   return (
     <>
-      <div className={`photo-grid ${photos.length === 1 ? 'single' : ''}`}>
-        {photos.map((src, i) => (
-          <button key={src + i} className="photo-cell" onClick={() => setOpen(i)} aria-label={`Ver foto ${i + 1}`}>
-            <img src={src} alt={`Recuerdo ${i + 1}`} loading="lazy" decoding="async" />
-          </button>
+      <div className={`photo-grid ${items.length === 1 ? 'single' : ''}`}>
+        {items.map(({ src, opts }, i) => (
+          <div key={src + i} className="photo-wrap">
+            <button className="photo-cell" onClick={() => setOpen(i)} aria-label={`Ver foto ${i + 1}`}>
+              <img src={src} alt={`Recuerdo ${i + 1}`} loading="lazy" decoding="async" />
+            </button>
+            {opts.dl && <DownloadButton src={src} name={`nuestro-diciembre-foto-${i + 1}.${extOf(src, 'jpg')}`} />}
+          </div>
         ))}
       </div>
-      {open !== null && createPortal(<Lightbox photos={photos} start={open} onClose={() => setOpen(null)} />, document.body)}
+      {open !== null && createPortal(<Lightbox items={items} start={open} onClose={() => setOpen(null)} />, document.body)}
     </>
   );
 }
 
-function Lightbox({ photos, start, onClose }) {
+function Lightbox({ items, start, onClose }) {
   const [i, setI] = useState(start);
   const touch = useRef(null);
-  const go = (d) => setI((x) => (x + d + photos.length) % photos.length);
+  const go = (d) => setI((x) => (x + d + items.length) % items.length);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -40,6 +68,7 @@ function Lightbox({ photos, start, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const { src, opts } = items[i];
   return (
     <div
       className="lightbox"
@@ -52,13 +81,18 @@ function Lightbox({ photos, start, onClose }) {
         if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
       }}
     >
-      <img src={photos[i]} alt={`Foto ${i + 1}`} onClick={(e) => e.stopPropagation()} />
+      <img src={src} alt={`Foto ${i + 1}`} onClick={(e) => e.stopPropagation()} />
       <button className="lb-close" onClick={onClose} aria-label="Cerrar">✕</button>
-      {photos.length > 1 && (
+      {opts.dl && (
+        <div className="lb-dl">
+          <DownloadButton src={src} name={`nuestro-diciembre-foto-${i + 1}.${extOf(src, 'jpg')}`} />
+        </div>
+      )}
+      {items.length > 1 && (
         <>
           <button className="lb-nav prev" onClick={(e) => { e.stopPropagation(); go(-1); }} aria-label="Anterior">‹</button>
           <button className="lb-nav next" onClick={(e) => { e.stopPropagation(); go(1); }} aria-label="Siguiente">›</button>
-          <p className="lb-count">{i + 1} / {photos.length}</p>
+          <p className="lb-count">{i + 1} / {items.length}</p>
         </>
       )}
     </div>
@@ -99,6 +133,7 @@ export function VideoCarousel({ videos }) {
   const track = useRef(null);
   const [active, setActive] = useState(0);
   if (!videos?.length) return null;
+  const items = videos.map((v) => parseMedia(v, VIDEO_DEFAULTS));
 
   function onScroll() {
     const el = track.current;
@@ -108,55 +143,123 @@ export function VideoCarousel({ videos }) {
   return (
     <div className="video-carousel">
       <div className="video-track" ref={track} onScroll={onScroll}>
-        {videos.map((url, i) => (
-          <div className="video-slide" key={url + i}>
-            {youtubeId(url) ? <YouTubeVideo vid={youtubeId(url)} n={i + 1} /> : <TapVideo src={url} />}
+        {items.map(({ src, opts }, i) => (
+          <div className="video-slide" key={src + i}>
+            {youtubeId(src)
+              ? <YouTubeVideo vid={youtubeId(src)} n={i + 1} />
+              : <TapVideo src={src} opts={opts} n={i + 1} />}
           </div>
         ))}
       </div>
-      {videos.length > 1 && (
+      {items.length > 1 && (
         <div className="dots">
-          {videos.map((_, i) => <span key={i} className={i === active ? 'on' : ''} />)}
+          {items.map((_, i) => <span key={i} className={i === active ? 'on' : ''} />)}
         </div>
       )}
     </div>
   );
 }
 
-/* Video subido: tocar = reproducir / pausar */
-function TapVideo({ src }) {
+/* Video subido por ti, con las opciones que elegiste en el panel:
+   - auto:  arranca solo cuando el video está a la vista
+   - loop:  se repite hasta que ella cierre el día
+   - keep:  la música sigue sonando mientras corre
+   - sound: con o sin sonido del video
+   - dl:    ella puede descargarlo
+   Tocar el video = pausa / reproduce. */
+function TapVideo({ src, opts, n }) {
   const ref = useRef(null);
   const id = useRef({});
+  const userPaused = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [needsTap, setNeedsTap] = useState(false); // quería sonido pero el celular solo dejó arrancar en silencio
 
-  useEffect(() => {
-    const el = ref.current;
-    const key = id.current;
-    videoPausers.set(key, () => el && el.pause());
-    return () => {
-      videoPausers.delete(key);
-      if (el && !el.paused) el.pause();
-      sound.videoOff(key);
-    };
-  }, []);
-
-  function toggle() {
+  // Le dice al mezclador si este video se está escuchando.
+  // Si está en silencio o tiene "la música sigue", no corta la música.
+  const syncMixer = () => {
     const v = ref.current;
     if (!v) return;
-    if (v.paused) v.play().catch(() => {});
-    else v.pause();
+    const audible = !v.paused && !v.muted && !opts.keep;
+    if (audible) sound.videoOn(id.current);
+    else sound.videoOff(id.current);
+  };
+
+  const startPlayback = () => {
+    const v = ref.current;
+    if (!v) return;
+    v.muted = !opts.sound;
+    v.play().catch((err) => {
+      // El celular no dejó arrancar con sonido: arranca en silencio y avisa "toca para escuchar"
+      if (err?.name === 'NotAllowedError' && opts.sound) {
+        v.muted = true;
+        setNeedsTap(true);
+        v.play().catch(() => {});
+      }
+    });
+  };
+
+  useEffect(() => {
+    const v = ref.current;
+    const key = id.current;
+    v.muted = !opts.sound;
+    // Si empieza otro video con sonido, este se pausa (salvo que esté en silencio)
+    videoPausers.set(key, () => { if (v && !v.muted) v.pause(); });
+
+    // "Arranca solo": se reproduce cuando el video está a la vista y se pausa si ella desliza a otro
+    let io = null;
+    if (opts.auto && 'IntersectionObserver' in window) {
+      io = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+          if (v.paused && !userPaused.current) startPlayback();
+        } else if (!v.paused) {
+          v.pause();
+        }
+      }, { threshold: [0, 0.6] });
+      io.observe(v);
+    } else if (opts.auto) {
+      startPlayback();
+    }
+
+    return () => {
+      if (io) io.disconnect();
+      videoPausers.delete(key);
+      if (v && !v.paused) v.pause();
+      sound.videoOff(key);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, opts.auto, opts.sound, opts.keep]);
+
+  function onTap() {
+    const v = ref.current;
+    if (!v) return;
+    if (needsTap) { // activa el sonido sin cortar el video
+      v.muted = false;
+      setNeedsTap(false);
+      syncMixer();
+      return;
+    }
+    if (v.paused) {
+      userPaused.current = false;
+      v.muted = !opts.sound;
+      v.play().catch(() => {});
+    } else {
+      userPaused.current = true;
+      v.pause();
+    }
   }
 
   return (
-    <div className="tap-video" onClick={toggle}>
+    <div className="tap-video" onClick={onTap}>
       <video
         ref={ref}
         src={src}
         playsInline
-        preload="metadata"
-        onPlay={() => { setPlaying(true); sound.videoOn(id.current); }}
-        onPause={() => { setPlaying(false); sound.videoOff(id.current); }}
+        loop={opts.loop}
+        preload={opts.auto ? 'auto' : 'metadata'}
+        onPlay={() => { setPlaying(true); syncMixer(); }}
+        onPause={() => { setPlaying(false); syncMixer(); }}
+        onVolumeChange={syncMixer}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
           setProgress(v.duration ? v.currentTime / v.duration : 0);
@@ -167,6 +270,8 @@ function TapVideo({ src }) {
           <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
         </span>
       )}
+      {needsTap && playing && <span className="sound-badge">🔇 Toca para escuchar</span>}
+      {opts.dl && <DownloadButton src={src} name={`nuestro-diciembre-video-${n}.${extOf(src, 'mp4')}`} />}
       <div className="v-progress"><i style={{ width: `${progress * 100}%` }} /></div>
     </div>
   );
