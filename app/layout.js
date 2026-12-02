@@ -1,4 +1,5 @@
 import './globals.css';
+import Preconnect from './Preconnect';
 
 export const metadata = {
   title: 'Nuestro Diciembre 💌',
@@ -15,7 +16,10 @@ export const viewport = {
 export default function RootLayout({ children }) {
   return (
     <html lang="es">
-      <body>{children}</body>
+      <body>
+        <Preconnect />
+        {children}
+      </body>
     </html>
   );
 }

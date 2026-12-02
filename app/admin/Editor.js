@@ -13,7 +13,29 @@ const EMPTY = { title: '', message: '', photos: [], videos: [], music_url: '' };
 
 const MAX_MB = 50; // límite por archivo del plan gratis de Supabase
 
-async function uploadFile(file, date) {
+// Achica las fotos antes de subirlas (máx. 1600 px, JPG de buena calidad).
+// Una foto de celular de 4 MB queda en ~300 KB y se ve igual de bien en el teléfono de ella.
+async function compressImage(file) {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.size < 400 * 1024) return file;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const MAX = 1600;
+    const k = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bmp.width * k);
+    canvas.height = Math.round(bmp.height * k);
+    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    bmp.close?.();
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.82));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch {
+    return file; // si el navegador no puede leer la foto, se sube tal cual
+  }
+}
+
+async function uploadFile(original, date) {
+  const file = await compressImage(original);
   const mb = file.size / 1048576;
   if (mb > MAX_MB) {
     throw new Error(

@@ -16,7 +16,7 @@ export function PhotoGrid({ photos }) {
       <div className={`photo-grid ${photos.length === 1 ? 'single' : ''}`}>
         {photos.map((src, i) => (
           <button key={src + i} className="photo-cell" onClick={() => setOpen(i)} aria-label={`Ver foto ${i + 1}`}>
-            <img src={src} alt={`Recuerdo ${i + 1}`} loading="lazy" />
+            <img src={src} alt={`Recuerdo ${i + 1}`} loading="lazy" decoding="async" />
           </button>
         ))}
       </div>

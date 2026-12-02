@@ -23,7 +23,7 @@ function Snow() {
   // Copos con posiciones fijas (no aleatorias) para que no haya saltos al cargar.
   return (
     <div className="snow" aria-hidden="true">
-      {Array.from({ length: 28 }).map((_, i) => (
+      {Array.from({ length: 18 }).map((_, i) => (
         <span
           key={i}
           style={{
@@ -44,6 +44,15 @@ export default function Calendar({ token, initial }) {
   const [cal, setCal] = useState(initial);
   const [openDay, setOpenDay] = useState(null);
   const [unlocking, setUnlocking] = useState(false);
+  // Flechita "¡Toca aquí!": se muestra en el día de hoy hasta que ella lo abra en este celular.
+  // (Se guarda en el celular, así no se esconde si tú lo abres desde el tuyo para probar.)
+  const [hintDate, setHintDate] = useState(null);
+  useEffect(() => {
+    const t = cal.days.find((d) => d.date === cal.today && !d.locked);
+    let seen = false;
+    try { seen = localStorage.getItem(`abierto:${cal.today}`) === '1'; } catch {}
+    setHintDate(t && !seen ? t.date : null);
+  }, [cal.today, cal.days]);
   const endUnlock = useCallback(() => setUnlocking(false), []);
   const [toast, setToast] = useState('');
 
@@ -77,6 +86,29 @@ export default function Calendar({ token, initial }) {
     };
   }, [refresh, token]);
 
+  // Modo liviano para celulares de gama baja (pocos núcleos, poca memoria o ahorro de datos):
+  // sin nieve ni rayos, para que todo vaya fluido.
+  useEffect(() => {
+    const cores = navigator.hardwareConcurrency || 8;
+    const mem = navigator.deviceMemory || 8;
+    if (cores <= 4 || mem <= 3 || navigator.connection?.saveData) document.documentElement.classList.add('lite');
+  }, []);
+
+  // Descarga en segundo plano las fotos y la canción de HOY, para que al abrir el día ya estén listas.
+  // No lo hace si el celular tiene activado "ahorro de datos".
+  useEffect(() => {
+    const day = cal.days.find((d) => d.date === cal.today && !d.locked);
+    if (!day || navigator.connection?.saveData) return;
+    const run = () => {
+      (day.photos || []).slice(0, 4).forEach((src) => { const img = new Image(); img.decoding = 'async'; img.src = src; });
+      if (day.music_url) { const a = new Audio(); a.preload = 'auto'; a.src = day.music_url; }
+    };
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
+    const id = idle(run, { timeout: 4000 });
+    return () => (window.cancelIdleCallback || clearTimeout)(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cal.today]);
+
   // Mantiene abierto el día seleccionado con su contenido más reciente.
   const selected = openDay ? cal.days.find((d) => d.date === openDay) : null;
 
@@ -97,6 +129,8 @@ export default function Calendar({ token, initial }) {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     setUnlocking(!reduce);
     setOpenDay(day.date);
+    if (day.date === hintDate) setHintDate(null);
+    try { localStorage.setItem(`abierto:${day.date}`, '1'); } catch {}
     if (!cal.preview && !day.opened) {
       fetch('/api/open', {
         method: 'POST',
@@ -115,7 +149,7 @@ export default function Calendar({ token, initial }) {
       : countdownText(cal.today) || 'Un mensaje nuevo cada día ❤️';
 
   return (
-    <main className="page">
+    <main className={`page ${selected ? 'busy' : ''}`}>
       <BackgroundMusic src={cal.bgMusic} />
       <Snow />
       <header className="hero">
@@ -133,8 +167,10 @@ export default function Calendar({ token, initial }) {
           {Array.from({ length: startOffset() }).map((_, i) => (
             <div key={`e${i}`} />
           ))}
-          {cal.days.map((day) => {
+          {cal.days.map((day, idx) => {
             const isToday = day.date === cal.today;
+            const hint = day.date === hintDate;
+            const col = (startOffset() + idx) % 7;
             const past = !day.locked && !isToday;
             const isJan = day.date.startsWith('2027');
             const cls = [
@@ -143,6 +179,7 @@ export default function Calendar({ token, initial }) {
               isToday && 'today',
               past && 'past',
               day.special && 'special',
+              hint && 'has-hint',
             ].filter(Boolean).join(' ');
             return (
               <button key={day.date} className={cls} onClick={() => handleClick(day)}>
@@ -151,6 +188,12 @@ export default function Calendar({ token, initial }) {
                 <span className="num">{dayNumber(day.date)}</span>
                 {isJan && <span className="mon">{shortMonth(day.date)}</span>}
                 {day.special && <span className="emo">{day.special.emoji}</span>}
+                {hint && (
+                  <span className={`tap-hint ${col === 0 ? 'left' : col === 6 ? 'right' : ''}`} aria-hidden="true">
+                    <span className="tap-bubble">¡Toca aquí!</span>
+                    <svg className="tap-arrow" viewBox="0 0 24 24"><path d="M12 3v14m0 0l-6-6m6 6l6-6" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  </span>
+                )}
               </button>
             );
           })}
@@ -181,8 +224,9 @@ export default function Calendar({ token, initial }) {
             {countdownText(selected.date) && <p className="m-count">{countdownText(selected.date)}</p>}
             {selected.message && <p className="m-text">{selected.message}</p>}
 
-            <PhotoGrid photos={selected.photos} />
-            <VideoCarousel videos={selected.videos} />
+            {/* Fotos y videos se montan cuando termina el candado, para que la animación vaya fluida */}
+            {!unlocking && <PhotoGrid photos={selected.photos} />}
+            {!unlocking && <VideoCarousel videos={selected.videos} />}
             <p className="m-sign">Siempre tuyo ❤️</p>
           </article>
         </div>
