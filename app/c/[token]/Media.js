@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { parseMedia, downloadUrl, effectiveFit, stickerUrl, isGifUrl, VIDEO_DEFAULTS, PHOTO_DEFAULTS } from '@/lib/media';
+import { StickerHelp } from './Gift';
 
 export function youtubeId(url) {
   const m = String(url || '').match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);
@@ -115,8 +116,9 @@ function WhatsAppIcon() {
 function WhatsAppShare({ item, onClose }) {
   const { src, opts } = item;
   const gif = isGifUrl(src);
-  const fileSrc = !gif && opts.stk ? stickerUrl(src, opts.stk) : src;
-  const name = gif ? 'nuestro-diciembre.gif' : opts.stk ? 'nuestro-diciembre-sticker.webp' : `nuestro-diciembre.${extOf(src, 'jpg')}`;
+  // Si ya se preparó el sticker (quieto o animado), se envía ese: así WhatsApp lo reconoce como sticker
+  const fileSrc = opts.stk ? stickerUrl(src, opts.stk) : src;
+  const name = opts.stk ? 'nuestro-diciembre-sticker.webp' : gif ? 'nuestro-diciembre.gif' : `nuestro-diciembre.${extOf(src, 'jpg')}`;
   const [file, setFile] = useState(null);
   const [state, setState] = useState('loading'); // loading | ready | noshare | sent | error
 
@@ -126,7 +128,7 @@ function WhatsAppShare({ item, onClose }) {
       .then((r) => { if (!r.ok) throw new Error(); return r.blob(); })
       .then((blob) => {
         if (!alive) return;
-        const f = new File([blob], name, { type: blob.type || (gif ? 'image/gif' : 'image/webp') });
+        const f = new File([blob], name, { type: opts.stk ? 'image/webp' : blob.type || (gif ? 'image/gif' : 'image/jpeg') });
         setFile(f);
         setState(navigator.canShare?.({ files: [f] }) ? 'ready' : 'noshare');
       })
@@ -148,18 +150,7 @@ function WhatsAppShare({ item, onClose }) {
       <div className="wa-sheet" onClick={(e) => e.stopPropagation()}>
         <button className="lb-close wa-close" onClick={onClose} aria-label="Cerrar">✕</button>
         <img className="wa-preview" src={fileSrc} alt="" />
-        <h3>{gif ? 'Usa este GIF en WhatsApp' : 'Guárdalo como sticker en WhatsApp'}</h3>
-        <ol className="wa-steps">
-          <li>Toca <b>“Enviar a WhatsApp”</b> y elige el chat <b>“Tú”</b> (mensajes para ti) o a quien quieras.</li>
-          {gif ? (
-            <li>Te llega como GIF animado. Mantenlo presionado y toca <b>⭐ Destacar</b> para encontrarlo siempre.</li>
-          ) : (
-            <>
-              <li>Si te llega como <b>sticker</b>: mantenlo presionado y toca <b>“Agregar a favoritos” ⭐</b>.</li>
-              <li>Si te llega como <b>foto</b>: en un chat toca el ícono de stickers → <b>➕ Crear</b> → elige la imagen.</li>
-            </>
-          )}
-        </ol>
+        <h3>{opts.stk ? 'Guárdalo como sticker en WhatsApp' : 'Usa este GIF en WhatsApp'}</h3>
         {state === 'loading' && <button className="pg-btn" disabled>Preparando…</button>}
         {state === 'ready' && <button className="pg-btn wa-send" onClick={send}>💬 Enviar a WhatsApp</button>}
         {state === 'sent' && <p className="wa-ok">¡Listo! Ahora sigue los pasos en WhatsApp 💗</p>}
@@ -169,6 +160,7 @@ function WhatsAppShare({ item, onClose }) {
             <p className="wa-note">Este navegador no deja compartir directo. Descárgalo y envíalo desde WhatsApp (📎 → Galería o Documento).</p>
           </>
         )}
+        <StickerHelp />
       </div>
     </div>
   );

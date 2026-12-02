@@ -7,6 +7,7 @@ import {
 import { PhotoGrid, VideoCarousel, MusicButton, BackgroundMusic } from './Media';
 import Unlock from './Unlock';
 import { Countdown, SecretHold, SecretScratch, PasswordGate } from './Extras';
+import { GiftPack } from './Gift';
 
 const WEEK = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
@@ -263,6 +264,7 @@ export default function Calendar({ token, initial }) {
                 {/* Fotos y videos se montan cuando termina el candado, para que la animación vaya fluida */}
                 {!unlocking && <PhotoGrid photos={selected.photos} />}
                 {!unlocking && <VideoCarousel videos={selected.videos} />}
+                {!unlocking && <GiftPack key={selected.date} gift={selected.gift} />}
                 <p className="m-sign">Siempre tuyo ❤️</p>
               </>
             )}

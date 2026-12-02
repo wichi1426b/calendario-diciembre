@@ -6,7 +6,8 @@ import { prettyDate, countdownText, SPECIALS } from '@/lib/dates';
 // Vista previa "tipo celular" de un día, tal como lo verá ella.
 // Solo existe en tu panel. Se actualiza en vivo mientras editas.
 // (Los videos se muestran como miniaturas quietas, para que no suenen mientras editas.)
-export default function Preview({ date, form, extras }) {
+export default function Preview({ date, form, extras, packs = {} }) {
+  const gift = extras.gift_on ? packs[extras.gift_pack] : null;
   const special = SPECIALS[date];
   const day = Number(date.slice(8));
   return (
@@ -50,6 +51,14 @@ export default function Preview({ date, form, extras }) {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {gift && (
+              <div className="gift-box preview-static">
+                <span className="gift-emoji" aria-hidden="true">🎁</span>
+                <span className="gift-title">Tienes un regalo</span>
+                <span className="gift-sub">“{gift.name}” · {gift.stickers.length} stickers</span>
               </div>
             )}
 

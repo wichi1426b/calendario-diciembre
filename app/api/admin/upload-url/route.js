@@ -20,7 +20,7 @@ export async function POST(req) {
   if (!ALLOWED.has(ext)) {
     return NextResponse.json({ error: `Ese tipo de archivo (.${ext || '?'}) no está permitido. Usa fotos (JPG, PNG, WebP), GIF, videos (MP4, MOV, WebM) o audio (MP3, M4A, WAV, OGG).` }, { status: 400 });
   }
-  const folder = date === 'fondo' ? 'fondo' : String(date).replace(/[^0-9-]/g, '') || 'general';
+  const folder = date === 'fondo' || date === 'packs' ? date : String(date).replace(/[^0-9-]/g, '') || 'general';
   const path = `${folder}/${crypto.randomUUID()}.${ext}`;
 
   const sb = supabaseAdmin();

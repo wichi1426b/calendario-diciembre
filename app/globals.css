@@ -509,3 +509,72 @@ html.lite .photo-cell.cropped::after, .page.busy .photo-cell.cropped::after { an
 .wa-send { display: block; text-decoration: none; text-align: center; background: #25d366 !important; color: #08341b !important; }
 .wa-ok { margin: 0; font-weight: 800; color: #1f7a45; }
 .wa-note { margin: 0; font-size: 13px; color: #9b5a68; }
+
+/* ---------- 🎁 Regalo de stickers (vista de ella) ---------- */
+.gift-box {
+  width: 100%; margin: 18px 0; padding: 22px 16px; border: 0; border-radius: 20px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; color: #3a1220;
+  background: linear-gradient(135deg, #ffe3ec, #fff1d6); box-shadow: 0 8px 24px rgba(255, 122, 154, .25), inset 0 0 0 2px #f5c2cf;
+}
+.gift-box:active { transform: scale(.98); }
+.gift-emoji { font-size: 56px; line-height: 1; animation: gift-wiggle 2.2s ease-in-out infinite; will-change: transform; }
+.gift-title { font-family: Georgia, serif; font-style: italic; font-size: 22px; font-weight: 700; }
+.gift-sub { font-size: 14px; color: #9b5a68; }
+.gift-box.preview-static { cursor: default; }
+@keyframes gift-wiggle { 0%, 70%, 100% { transform: rotate(0); } 75% { transform: rotate(-10deg) scale(1.08); } 85% { transform: rotate(9deg) scale(1.08); } 92% { transform: rotate(-4deg); } }
+html.lite .gift-emoji { animation: none; }
+
+.gift-open { margin: 18px 0; padding: 14px; border-radius: 20px; background: #fff7f0; box-shadow: inset 0 0 0 2px #f5d7c3; animation: secret-in .45s cubic-bezier(.2, .9, .3, 1.3); }
+.gift-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.gift-tray { width: 44px; height: 44px; object-fit: contain; }
+.gift-name { margin: 0; font-weight: 800; font-size: 17px; }
+.gift-count { margin: 0; font-size: 13px; color: #9b5a68; }
+.sticker-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sticker-cell {
+  position: relative; aspect-ratio: 1 / 1; border-radius: 14px; overflow: hidden;
+  background: repeating-conic-gradient(#f6ebe4 0 25%, #fffaf5 0 50%) 0 0 / 16px 16px;
+  animation: sticker-pop .35s cubic-bezier(.2, .9, .3, 1.4) both;
+}
+.sticker-cell img { width: 100%; height: 100%; object-fit: contain; display: block; padding: 6px; }
+.sticker-anim { position: absolute; left: 5px; top: 5px; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: rgba(58, 18, 32, .75); color: #fff; }
+.sticker-actions { position: absolute; right: 4px; bottom: 4px; display: flex; gap: 4px; }
+.mini-btn {
+  width: 30px; height: 30px; border-radius: 50%; border: 0; display: grid; place-items: center; font-size: 14px;
+  background: rgba(255, 246, 236, .95); box-shadow: 0 2px 6px rgba(0, 0, 0, .25); text-decoration: none; padding: 0;
+}
+.mini-btn.wa { background: #dcf8e5; }
+@keyframes sticker-pop { from { opacity: 0; transform: scale(.6); } }
+.gift-all { margin-top: 14px; max-width: none; }
+.gift-help-link { display: block; margin: 10px auto 0; border: 0; background: none; color: #b0475f; font-weight: 700; text-decoration: underline; font-size: 14px; }
+
+/* Ventanita de stickers + instrucciones */
+.sheet-stickers { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.sheet-stickers img { width: 64px; height: 64px; object-fit: contain; border-radius: 10px; background: repeating-conic-gradient(#f3e4dc 0 25%, #fff6ec 0 50%) 0 0 / 12px 12px; }
+.sheet-stickers span { align-self: center; font-weight: 800; color: #9b5a68; }
+.sticker-help { width: 100%; text-align: left; display: grid; gap: 8px; margin-top: 4px; }
+.sticker-help details { border-radius: 14px; background: #fbefe8; padding: 10px 12px; }
+.sticker-help summary { cursor: pointer; font-size: 15px; }
+.sticker-help ol { margin: 8px 0 4px; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; line-height: 1.45; }
+.help-sub { margin: 10px 0 0; font-size: 14px; color: #6b2a3a; }
+.help-note { margin: 6px 0 0; font-size: 12px; color: #9b5a68; }
+.app-links { display: grid; gap: 6px; margin: 6px 0; }
+.app-btn { display: block; text-align: center; padding: 11px; border-radius: 12px; background: #3a1220; color: #fff6ec; text-decoration: none; font-weight: 800; font-size: 14px; }
+
+/* ---------- 🎁 Mis paquetes (panel) ---------- */
+.packs-card { margin: 0 0 14px; display: grid; gap: 12px; }
+.pack { padding: 12px; border-radius: 14px; background: rgba(0, 0, 0, .2); display: grid; gap: 10px; }
+.pack-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pack-tray { width: 40px; height: 40px; object-fit: contain; border-radius: 8px; background: rgba(255,255,255,.08); display: grid; place-items: center; }
+.pack-name { flex: 1; min-width: 160px; }
+.pack-count { font-size: 13px; color: var(--muted); }
+.pack-count.warn { color: #ffcf8a; }
+.pack-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+.pack-sticker { width: 110px; display: grid; gap: 4px; justify-items: center; align-content: start; }
+.pack-img { position: relative; width: 96px; height: 96px; border-radius: 12px; background: repeating-conic-gradient(#3b2128 0 25%, #4a2a32 0 50%) 0 0 / 14px 14px; }
+.pack-img img { width: 100%; height: 100%; object-fit: contain; }
+.pack-x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: #ff5577; color: #fff; font-size: 11px; }
+.pack-moves { display: flex; gap: 4px; }
+.pack-moves button { border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.08); color: var(--cream); border-radius: 6px; font-size: 11px; padding: 2px 8px; }
+.pack-moves button:disabled { opacity: .3; }
+.file-btn.disabled { opacity: .6; pointer-events: none; }
+.mini-select.big { font-size: 14px !important; padding: 8px !important; }

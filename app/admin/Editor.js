@@ -4,6 +4,8 @@ import { supabaseBrowser, channelName } from '@/lib/supabaseBrowser';
 import { SPECIALS, prettyDate, allDates } from '@/lib/dates';
 import { parseMedia, buildMedia, effectiveFit, isGifUrl, stickerUrl, VIDEO_DEFAULTS, PHOTO_DEFAULTS, PHOTO_SIZES } from '@/lib/media';
 import Preview from './Preview';
+import { isGif, compressImage, makeSticker, serverSticker, mimeOf, uploadFile } from './uploads';
+import Packs from './Packs';
 
 const BUCKET = 'calendario';
 
@@ -13,103 +15,13 @@ function youtubeId(url) {
 }
 const EMPTY = { title: '', message: '', photos: [], videos: [], music_url: '' };
 
-const EXTRA_EMPTY = { secret_on: false, secret: '', secret_mode: 'hold', pass_on: false, password: '', hint: '' };
+const EXTRA_EMPTY = { secret_on: false, secret: '', secret_mode: 'hold', pass_on: false, password: '', hint: '', gift_on: false, gift_pack: '' };
 
 // Fecha y hora en Bolivia: "mar 2 dic, 21:14"
 function fmtVisit(t) {
   return new Date(t).toLocaleString('es-BO', {
     timeZone: 'America/La_Paz', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
   });
-}
-
-const isGif = (name) => /\.gif($|[?#])/i.test(String(name || ''));
-
-const MAX_MB = 50; // límite por archivo del plan gratis de Supabase
-
-// Achica las fotos antes de subirlas (máx. 1600 px, JPG de buena calidad).
-// Una foto de celular de 4 MB queda en ~300 KB y se ve igual de bien en el teléfono de ella.
-// Prepara las fotos antes de subirlas:
-//  - las achica (máx. 1600 px) para que carguen rápido
-//  - SIEMPRE las vuelve a guardar, lo que borra sus datos ocultos (EXIF): la ubicación GPS
-//    de donde se tomó la foto, el modelo del celular, la fecha, etc.
-// Las fotos con transparencia (PNG/WebP) siguen siendo PNG para no perder el fondo transparente.
-// Los GIF no se tocan (se perdería la animación).
-async function compressImage(file) {
-  const type = file.type || '';
-  if (!type.startsWith('image/') || type === 'image/gif') return file;
-  try {
-    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    const MAX = 1600;
-    const k = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bmp.width * k);
-    canvas.height = Math.round(bmp.height * k);
-    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    bmp.close?.();
-    const keepAlpha = type === 'image/png' || type === 'image/webp';
-    const outType = keepAlpha ? 'image/png' : 'image/jpeg';
-    const blob = await new Promise((r) => canvas.toBlob(r, outType, 0.85));
-    if (!blob) throw new Error('No se pudo preparar la foto');
-    return new File([blob], file.name.replace(/\.[^.]+$/, '') + (keepAlpha ? '.png' : '.jpg'), { type: outType });
-  } catch {
-    // Si el navegador no puede leer la foto (por ejemplo HEIC en compu), no se sube con sus datos ocultos
-    throw new Error(`"${file.name}" no se pudo preparar. Prueba exportarla como JPG o PNG y súbela de nuevo.`);
-  }
-}
-
-// Sticker para WhatsApp: 512x512, fondo transparente, WebP de menos de 100 KB (lo que pide WhatsApp)
-async function makeSticker(src) {
-  const res = await fetch(src);
-  if (!res.ok) throw new Error('No se pudo leer la imagen');
-  const bmp = await createImageBitmap(await res.blob());
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const k = Math.min(496 / bmp.width, 496 / bmp.height);
-  const w = Math.round(bmp.width * k);
-  const h = Math.round(bmp.height * k);
-  canvas.getContext('2d').drawImage(bmp, (512 - w) / 2, (512 - h) / 2, w, h);
-  bmp.close?.();
-  let blob = null;
-  for (const q of [0.9, 0.8, 0.7, 0.6, 0.5, 0.4]) {
-    blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', q));
-    if (!blob || blob.type !== 'image/webp') throw new Error('Este navegador no puede crear stickers (usa Chrome o Edge en la compu)');
-    if (blob.size <= 100 * 1024) break;
-  }
-  return new File([blob], 'sticker.webp', { type: 'image/webp' });
-}
-
-// Tipo de archivo según la extensión, por si el navegador no lo informa
-const MIME_BY_EXT = {
-  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
-  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
-  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg',
-};
-const mimeOf = (file) => file.type || MIME_BY_EXT[(file.name.split('.').pop() || '').toLowerCase()] || '';
-
-async function uploadFile(original, date, { raw = false } = {}) {
-  const file = raw ? original : await compressImage(original);
-  const mb = file.size / 1048576;
-  if (mb > MAX_MB) {
-    throw new Error(
-      `"${file.name}" pesa ${mb.toFixed(1)} MB y el máximo es ${MAX_MB} MB. ` +
-      (file.type.startsWith('video/')
-        ? 'Comprime el video (o mándatelo por WhatsApp y sube esa versión) o súbelo a YouTube como "No listado".'
-        : 'Usa un .mp3 normal: una canción de 4 minutos pesa unos 4–8 MB.')
-    );
-  }
-  const res = await fetch('/api/admin/upload-url', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ filename: file.name, date }),
-  });
-  const info = await res.json();
-  if (!res.ok) throw new Error(info.error || 'No se pudo preparar la subida');
-  const { error } = await supabaseBrowser()
-    .storage.from(BUCKET)
-    .uploadToSignedUrl(info.path, info.token, file, { contentType: mimeOf(file) });
-  if (error) throw new Error(error.message);
-  return info.publicUrl;
 }
 
 export default function Editor({ token, today }) {
@@ -152,6 +64,7 @@ export default function Editor({ token, today }) {
         setBg(d.bg_music_url || '');
         setCountdown(Boolean(d.countdown));
         setAllExtras(d.days || {});
+        setAllPacks(d.packs || {});
       })
       .catch(() => {});
   }, []);
@@ -198,6 +111,9 @@ export default function Editor({ token, today }) {
     }
   }
 
+  // ---------- 🎁 Paquetes de stickers (biblioteca, solo tú) ----------
+  const [allPacks, setAllPacks] = useState({});
+
   // ---------- Extras de cada día: mensaje secreto y contraseña ----------
   const [allExtras, setAllExtras] = useState({});
   const [ex, setEx] = useState(EXTRA_EMPTY);
@@ -234,6 +150,16 @@ export default function Editor({ token, today }) {
     if (next[key] && key === 'pass_on' && !next.password.trim()) {
       setStatus('🔐 Escribe la contraseña y luego presiona "Guardar día".');
       return;
+    }
+    if (next[key] && key === 'gift_on' && !allPacks[next.gift_pack]) {
+      const first = Object.keys(allPacks)[0];
+      if (!first) {
+        setEx({ ...next, gift_on: false });
+        setStatus('🎁 Primero crea un paquete en "Mis paquetes de stickers" (arriba).');
+        return;
+      }
+      next.gift_pack = first;
+      setEx(next);
     }
     if (next[key] && key === 'secret_on' && !next.secret.trim()) {
       setStatus('🤫 Escribe el mensaje secreto y luego presiona "Guardar día".');
@@ -372,12 +298,19 @@ export default function Editor({ token, today }) {
   async function toggleWhatsApp(index) {
     const { src, opts } = parseMedia(form.photos[index], PHOTO_DEFAULTS);
     let nextOpts = { ...opts, wa: !opts.wa };
-    if (nextOpts.wa && !isGifUrl(src) && !opts.stk) {
+    if (nextOpts.wa && !opts.stk) {
       setBusy(true);
-      setStatus('Preparando el sticker para WhatsApp…');
+      setStatus(isGifUrl(src) ? 'Convirtiendo el GIF en sticker animado…' : 'Preparando el sticker para WhatsApp…');
       try {
-        const sticker = await makeSticker(src);
-        const url = await uploadFile(sticker, sel, { raw: true });
+        let url;
+        if (isGifUrl(src)) {
+          const r = await serverSticker(src, 'animated');
+          url = r.url;
+          if (r.warning) setStatus(`⚠️ ${r.warning}`);
+        } else {
+          const sticker = await makeSticker(src);
+          url = await uploadFile(sticker, sel, { raw: true });
+        }
         nextOpts = { ...nextOpts, stk: url.split('/').pop() };
       } catch (err) {
         setBusy(false);
@@ -532,6 +465,12 @@ export default function Editor({ token, today }) {
         </label>
         {bgStatus && <p className="status">{bgStatus}</p>}
       </div>
+
+      <Packs
+        packs={allPacks}
+        setPacks={setAllPacks}
+        onChanged={() => channelRef.current?.send({ type: 'broadcast', event: 'refresh', payload: {} })}
+      />
 
       <div className="admin-body">
         <aside className="day-list">
@@ -708,6 +647,26 @@ export default function Editor({ token, today }) {
             )}
 
             <label className="opt">
+              <input type="checkbox" checked={ex.gift_on} onChange={() => toggleExtra('gift_on')} disabled={busy} />
+              🎁 Regalo de stickers este día
+            </label>
+            {ex.gift_on && (
+              <div className="extra-box">
+                <select
+                  className="mini-select big"
+                  value={ex.gift_pack}
+                  disabled={busy}
+                  onChange={(e) => { const next = { ...ex, gift_pack: e.target.value }; setEx(next); saveExtras(next, '✅ Regalo guardado.'); }}
+                >
+                  {Object.values(allPacks).map((pk) => (
+                    <option key={pk.id} value={pk.id}>{pk.name} ({pk.stickers.length} stickers)</option>
+                  ))}
+                </select>
+                <p className="hint">Ella verá una cajita de regalo 🎁 en este día. El paquete no le llega a su celular hasta que el día se abra.</p>
+              </div>
+            )}
+
+            <label className="opt">
               <input type="checkbox" checked={ex.pass_on} onChange={() => toggleExtra('pass_on')} disabled={busy} />
               🔐 Día con contraseña (la sorpresa más especial)
             </label>
@@ -735,7 +694,7 @@ export default function Editor({ token, today }) {
           </div>
         </section>
 
-        <Preview date={sel} form={form} extras={ex} />
+        <Preview date={sel} form={form} extras={ex} packs={allPacks} />
       </div>
     </main>
   );
