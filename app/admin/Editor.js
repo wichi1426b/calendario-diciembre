@@ -14,6 +14,13 @@ const EMPTY = { title: '', message: '', photos: [], videos: [], music_url: '' };
 
 const EXTRA_EMPTY = { secret_on: false, secret: '', secret_mode: 'hold', pass_on: false, password: '', hint: '' };
 
+// Fecha y hora en Bolivia: "mar 2 dic, 21:14"
+function fmtVisit(t) {
+  return new Date(t).toLocaleString('es-BO', {
+    timeZone: 'America/La_Paz', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+}
+
 const MAX_MB = 50; // límite por archivo del plan gratis de Supabase
 
 // Achica las fotos antes de subirlas (máx. 1600 px, JPG de buena calidad).
@@ -105,6 +112,27 @@ export default function Editor({ token, today }) {
       })
       .catch(() => {});
   }, []);
+
+  // ---------- 👀 Visitas de ella (solo tú lo ves) ----------
+  const [visits, setVisits] = useState(null);
+  const [showAll, setShowAll] = useState(false);
+  async function loadVisits() {
+    try {
+      const res = await fetch('/api/admin/visits', { cache: 'no-store' });
+      const d = await res.json();
+      if (res.ok) setVisits(d.visits || []);
+    } catch {}
+  }
+  useEffect(() => {
+    loadVisits();
+    const id = setInterval(loadVisits, 60000); // se actualiza solo cada minuto
+    return () => clearInterval(id);
+  }, []);
+  async function clearAllVisits() {
+    if (!window.confirm('¿Borrar todo el registro de visitas y las marcas 👀 de todos los días?')) return;
+    const res = await fetch('/api/admin/visits', { method: 'DELETE' });
+    if (res.ok) { setVisits([]); load(); }
+  }
 
   // ---------- Opciones generales: cuenta regresiva ----------
   const [countdown, setCountdown] = useState(false);
@@ -342,6 +370,47 @@ export default function Editor({ token, today }) {
         <code>{herLink}</code>
         <button className="btn" onClick={() => navigator.clipboard?.writeText(herLink)}>Copiar</button>
         <small>Hoy en Bolivia: {prettyDate(today)}</small>
+      </div>
+
+      <div className="card visits-card">
+        <div className="visits-head">
+          <h2>👀 Visitas de ella <small>· solo tú puedes ver esto</small></h2>
+          <div className="admin-actions">
+            <button className="btn" onClick={loadVisits}>↻ Actualizar</button>
+            <button className="btn" onClick={clearAllVisits}>🗑️ Borrar registro</button>
+          </div>
+        </div>
+        <p className="hint">
+          Tus propias visitas no se cuentan: este celular o compu está reconocido como tuyo porque entraste al panel.
+        </p>
+        {visits === null ? (
+          <p className="hint">Cargando…</p>
+        ) : visits.length === 0 ? (
+          <p className="hint">Todavía no hay visitas de ella.</p>
+        ) : (
+          <>
+            <p className="visits-summary">
+              Última vez: <b>{fmtVisit(visits[0].t)}</b> · {visits.filter((v) => v.type === 'enter').length} entradas ·{' '}
+              {new Set(visits.filter((v) => v.type === 'open').map((v) => v.date)).size} días distintos abiertos
+            </p>
+            <ul className="visits-list">
+              {(showAll ? visits : visits.slice(0, 15)).map((v, i) => (
+                <li key={v.t + '-' + i}>
+                  <span className="v-time">{fmtVisit(v.t)}</span>
+                  <span className="v-dev">{v.icon} {v.device}</span>
+                  <span className="v-what">
+                    {v.type === 'enter' ? 'Entró al calendario' : `Abrió el día ${Number(v.date.slice(8))}${v.date.startsWith('2027') ? ' de enero' : ''}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {visits.length > 15 && (
+              <button className="btn" onClick={() => setShowAll((x) => !x)}>
+                {showAll ? 'Ver menos' : `Ver todas (${visits.length})`}
+              </button>
+            )}
+          </>
+        )}
       </div>
 
       <div className="card bg-card">

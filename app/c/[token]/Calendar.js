@@ -89,6 +89,18 @@ export default function Calendar({ token, initial }) {
     };
   }, [refresh, token]);
 
+  // Avisa que ella entró (si eres tú con la sesión del panel, el servidor no lo cuenta)
+  useEffect(() => {
+    if (initial.preview) return;
+    fetch('/api/visit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+      keepalive: true,
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Modo liviano para celulares de gama baja (pocos núcleos, poca memoria o ahorro de datos):
   // sin nieve ni rayos, para que todo vaya fluido.
   useEffect(() => {
@@ -136,7 +148,7 @@ export default function Calendar({ token, initial }) {
     setOpenDay(day.date);
     if (day.date === hintDate) setHintDate(null);
     try { localStorage.setItem(`abierto:${day.date}`, '1'); } catch {}
-    if (!cal.preview && !day.opened) {
+    if (!cal.preview) {
       fetch('/api/open', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
