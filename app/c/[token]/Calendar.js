@@ -8,6 +8,7 @@ import { PhotoGrid, VideoCarousel, MusicButton, BackgroundMusic } from './Media'
 import Unlock from './Unlock';
 import { Countdown, SecretHold, SecretScratch, PasswordGate } from './Extras';
 import { GiftPack } from './Gift';
+import CopyText from './CopyText';
 
 const WEEK = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
@@ -252,7 +253,7 @@ export default function Calendar({ token, initial }) {
                 )}
                 <h2>{selected.title || `Día ${dayNumber(selected.date)}`}</h2>
                 {countdownText(selected.date) && <p className="m-count">{countdownText(selected.date)}</p>}
-                {selected.message && <p className="m-text">{selected.message}</p>}
+                {selected.message && <CopyText className="m-text" text={selected.message} />}
 
                 {/* Mensaje secreto (mantener presionado o raspar) */}
                 {!unlocking && selected.secret && (

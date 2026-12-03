@@ -260,6 +260,28 @@ export default function Editor({ token, today }) {
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
+  // 📋 Envuelve en [[ ]] lo que seleccionaste en un cuadro de texto: ella verá esa parte con un botón para copiar
+  const messageRef = useRef(null);
+  const secretRef = useRef(null);
+  function makeCopyable(ref, value, apply) {
+    const el = ref.current;
+    if (!el) return;
+    const a = el.selectionStart;
+    const b = el.selectionEnd;
+    if (a === b) {
+      setStatus('📋 Primero selecciona con el mouse la parte que ella podrá copiar (por ejemplo, la contraseña).');
+      return;
+    }
+    const raw = value.slice(a, b);
+    const lead = raw.match(/^\s*/)[0];
+    const trail = raw.match(/\s*$/)[0];
+    const core = raw.trim().replace(/^\[\[|\]\]$/g, '');
+    const next = value.slice(0, a) + lead + `[[${core}]]` + trail + value.slice(b);
+    apply(next);
+    setStatus('✅ Listo: esa parte tendrá un botón 📋 para copiar. Mira la vista previa →');
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a, a + lead.length + core.length + 4 + trail.length); });
+  }
+
   // Guarda el día. Si se pasa "next", guarda esa versión (se usa al subir o borrar).
   async function save(next = form, okMsg = '✅ Guardado. Ella ya lo ve actualizado.') {
     setBusy(true);
@@ -537,7 +559,13 @@ export default function Editor({ token, today }) {
           <input value={form.title} onChange={(e) => set('title', e.target.value)} />
 
           <label>Mensaje</label>
-          <textarea rows={7} value={form.message} onChange={(e) => set('message', e.target.value)} />
+          <textarea ref={messageRef} rows={7} value={form.message} onChange={(e) => set('message', e.target.value)} />
+          <div className="copy-tools">
+            <button type="button" className="btn small-btn" onClick={() => makeCopyable(messageRef, form.message, (v) => set('message', v))}>
+              📋 Hacer copiable lo seleccionado
+            </button>
+            <span className="hint">o escribe entre corchetes dobles: <code>[[texto]]</code></span>
+          </div>
 
           <label>Fotos y GIFs</label>
           <div className="thumbs">
@@ -653,11 +681,18 @@ export default function Editor({ token, today }) {
             {ex.secret_on && (
               <div className="extra-box">
                 <textarea
+                  ref={secretRef}
                   rows={3}
-                  placeholder="Lo que ella descubrirá…"
+                  placeholder="Lo que ella descubrirá… ej: Contraseña: [[liliwill]]"
                   value={ex.secret}
                   onChange={(e) => setX('secret', e.target.value)}
                 />
+                <div className="copy-tools">
+                  <button type="button" className="btn small-btn" onClick={() => makeCopyable(secretRef, ex.secret, (v) => setX('secret', v))}>
+                    📋 Hacer copiable lo seleccionado
+                  </button>
+                  <span className="hint">Ej: <code>Contraseña: [[liliwill]]</code> → solo “liliwill” tendrá el botón 📋</span>
+                </div>
                 <div className="radio-row">
                   <label className="opt">
                     <input type="radio" name="secret_mode" checked={ex.secret_mode === 'hold'} onChange={() => setX('secret_mode', 'hold')} />

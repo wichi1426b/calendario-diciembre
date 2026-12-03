@@ -1,5 +1,6 @@
 'use client';
 import { PhotoGrid, youtubeId } from '../c/[token]/Media';
+import CopyText from '../c/[token]/CopyText';
 import { parseMedia, VIDEO_DEFAULTS } from '@/lib/media';
 import { prettyDate, countdownText, SPECIALS } from '@/lib/dates';
 
@@ -26,13 +27,19 @@ export default function Preview({ date, form, extras, packs = {}, unsaved = fals
             {special && <p className="m-special">{special.emoji} {special.label}</p>}
             <h2>{form.title || `Día ${day}`}</h2>
             {countdownText(date) && <p className="m-count">{countdownText(date)}</p>}
-            {form.message && <p className="m-text">{form.message}</p>}
+            {form.message && <CopyText className="m-text" text={form.message} />}
 
             {extras.secret_on && extras.secret.trim() && (
               <div className="secret-hold preview-static">
                 <span className="sh-text">
                   {extras.secret_mode === 'scratch' ? '🪙 Tarjeta para raspar (mensaje secreto)' : '💗 Mantén presionado para descubrir un secreto'}
                 </span>
+              </div>
+            )}
+            {extras.secret_on && extras.secret.trim() && (
+              <div className="secret-open preview-secret">
+                <span className="ss-tag">🤫 Así se ve el secreto cuando lo descubre</span>
+                <CopyText text={extras.secret} />
               </div>
             )}
 

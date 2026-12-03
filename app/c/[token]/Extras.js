@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { START, END } from '@/lib/dates';
+import CopyText from './CopyText';
 
 /* =====================================================================
    ⏳ CUENTA REGRESIVA hasta que se abra la próxima sorpresa
@@ -196,7 +197,7 @@ export function SecretScratch({ text }) {
     <div className="secret-scratch" ref={wrap}>
       <div className="ss-text">
         <span className="ss-tag">🤫 Secreto</span>
-        <p>{text}</p>
+        <CopyText text={text} />
       </div>
       {!gone && <canvas ref={canvas} className={`ss-canvas ${done ? 'done' : ''}`} />}
     </div>
@@ -207,7 +208,7 @@ function SecretRevealed({ text }) {
   return (
     <div className="secret-open">
       <span className="ss-tag">🤫 Secreto</span>
-      <p>{text}</p>
+      <CopyText text={text} />
     </div>
   );
 }
