@@ -201,6 +201,19 @@ export default function Packs({ packs, setPacks, onChanged }) {
                     onBlur={(e) => { if (e.target.value.trim() !== (pack.link || '')) setLink(pack, { link: e.target.value }); }}
                     inputMode="url"
                   />
+                  <label className="opt small">
+                    <input type="checkbox" checked={!!pack.linkLocked} onChange={() => setLink(pack, { linkLocked: !pack.linkLocked })} disabled={busy === pack.id} />
+                    🔒 Ese paquete pide contraseña
+                  </label>
+                  {pack.linkLocked && (
+                    <input
+                      className="pack-link-input"
+                      placeholder="Contraseña del paquete (ella la verá con un botón para copiarla)"
+                      defaultValue={pack.linkPassword || ''}
+                      onBlur={(e) => { if (e.target.value !== (pack.linkPassword || '')) setLink(pack, { linkPassword: e.target.value }); }}
+                      autoComplete="off"
+                    />
+                  )}
                   <p className="hint">
                     Con este check marcado, ella recibe <b>solo el link</b> (los stickers subidos de abajo no se le envían).
                     {pack.link && <> · <a href={pack.link} target="_blank" rel="noopener noreferrer">Probar el link ↗</a></>}

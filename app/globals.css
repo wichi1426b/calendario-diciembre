@@ -625,3 +625,20 @@ html.lite .gift-emoji { animation: none; }
 .copy-tools code, .extra-box code { background: rgba(0,0,0,.3); padding: 1px 6px; border-radius: 6px; color: var(--gold); }
 .preview-secret { margin-top: -6px; }
 .secret-scratch { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+/* ---------- 🔒 Paquete con contraseña: pasos para ella ---------- */
+.lock-steps { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 10px; }
+.lock-steps li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.45; }
+.ls-n {
+  flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: #25d366; color: #08341b; font-weight: 800; font-size: 14px;
+}
+.lock-steps li > div { flex: 1; min-width: 0; }
+.lock-steps .wa-add { margin-top: 6px; }
+.ls-pass { margin: 6px 0 0; }
+.ls-small { color: #9b5a68; font-size: 13px; }
+.lock-steps li.ls-img { flex-direction: column; align-items: stretch; gap: 4px; }
+.ls-img img { width: 100%; border-radius: 12px; border: 1px solid #f0d6c8; display: block; }
+.app-first { margin: 2px 0 10px; padding: 10px 12px; border-radius: 14px; background: #f3eefe; display: grid; gap: 6px; }
+.app-first p { margin: 0; font-size: 14px; line-height: 1.4; }
+.app-first .app-links { margin: 0; }

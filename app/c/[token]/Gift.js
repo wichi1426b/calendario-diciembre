@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { downloadUrl } from '@/lib/media';
+import CopyText from './CopyText';
 
 /* Links oficiales de la app para armar el paquete completo dentro de WhatsApp */
 const APP_ANDROID = 'https://play.google.com/store/apps/details?id=com.marsvard.stickermakerforwhatsapp';
@@ -13,6 +14,21 @@ function platform() {
   if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
   if (/Android/i.test(ua)) return 'android';
   return 'otro';
+}
+
+// 📲 Links para instalar la app Sticker Maker (la misma de getstickerpack), según su celular
+function AppInstall() {
+  const [os, setOs] = useState('otro');
+  useEffect(() => { setOs(platform()); }, []);
+  return (
+    <div className="app-first">
+      <p><b>📲 Antes:</b> necesitas la app gratis <b>Sticker Maker</b>. Si ya la tienes, sigue con los pasos.</p>
+      <div className="app-links">
+        {os !== 'ios' && <a className="app-btn" href={APP_ANDROID} target="_blank" rel="noopener noreferrer">▶️ Instalar en Google Play</a>}
+        {os !== 'android' && <a className="app-btn" href={APP_IOS} target="_blank" rel="noopener noreferrer">🍎 Instalar en App Store</a>}
+      </div>
+    </div>
+  );
 }
 
 function WhatsAppIcon() {
@@ -54,14 +70,55 @@ export function GiftPack({ gift }) {
             <p className="gift-count">Paquete de stickers para ti 💗</p>
           </div>
         </div>
-        <a className="pg-btn wa-send wa-add" href={gift.link} target="_blank" rel="noopener noreferrer">
-          <WhatsAppIcon /> Agregar a WhatsApp
-        </a>
-        <p className="link-note">Se abre <b>{gift.host}</b>: ahí toca <b>“Agregar a WhatsApp”</b> 💚</p>
+        <AppInstall />
+        {gift.password ? (
+          // 🔒 El paquete pide contraseña: pasos cortos, en orden, con la imagen de ejemplo
+          <ol className="lock-steps">
+            <li>
+              <span className="ls-n">1</span>
+              <div>
+                Copia la contraseña del paquete:
+                <CopyText as="div" className="ls-pass" text={`[[${gift.password}]]`} />
+              </div>
+            </li>
+            <li>
+              <span className="ls-n">2</span>
+              <div>
+                Toca el botón verde:
+                <a className="pg-btn wa-send wa-add" href={gift.link} target="_blank" rel="noopener noreferrer">
+                  <WhatsAppIcon /> Agregar a WhatsApp
+                </a>
+              </div>
+            </li>
+            <li>
+              <span className="ls-n">3</span>
+              <div>En la página, <b>pega la contraseña</b> en el cuadro.</div>
+            </li>
+            <li>
+              <span className="ls-n">4</span>
+              <div><b>Espera</b> a que abajo diga <b>“¡Operación exitosa!”</b> ✅ <span className="ls-small">(es una verificación de seguridad, tarda unos segundos)</span></div>
+            </li>
+            <li>
+              <span className="ls-n">5</span>
+              <div>Recién ahí toca <b>“Unlock sticker pack”</b> y después <b>“Add to WhatsApp”</b> 💚</div>
+            </li>
+            <li className="ls-img">
+              <img src="/ayuda/paquete-con-contrasena.webp" alt="Ejemplo: pantalla del paquete con contraseña, el mensaje ¡Operación exitosa! y el botón verde Unlock sticker pack" loading="lazy" />
+              <span className="ls-small">Así se ve la página: contraseña ➜ “¡Operación exitosa!” ➜ botón verde.</span>
+            </li>
+          </ol>
+        ) : (
+          <>
+            <a className="pg-btn wa-send wa-add" href={gift.link} target="_blank" rel="noopener noreferrer">
+              <WhatsAppIcon /> Agregar a WhatsApp
+            </a>
+            <p className="link-note">Se abre <b>{gift.host}</b>: ahí toca <b>“Agregar a WhatsApp”</b> 💚</p>
+          </>
+        )}
         <details className="sticker-help mini">
           <summary>¿No se abre o no aparece el botón?</summary>
           <ol>
-            <li>Si te pide instalar una app (por ejemplo <b>Sticker.ly</b>), instálala: es gratis.</li>
+            <li>Si te pide instalar una app, usa los botones de arriba (<b>Sticker Maker</b>, gratis).</li>
             <li>Vuelve aquí y toca otra vez el botón verde.</li>
             <li>Elige <b>“Agregar a WhatsApp”</b>: el paquete queda en tu bandeja de stickers 😊</li>
           </ol>
