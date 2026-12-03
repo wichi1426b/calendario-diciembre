@@ -51,7 +51,7 @@ export default function Preview({ date, form, extras, packs = {}, unsaved = fals
                   const { src, opts } = parseMedia(v, VIDEO_DEFAULTS);
                   const yt = youtubeId(src);
                   return (
-                    <div key={v + i} className="preview-video">
+                    <div key={v + i} className={`preview-video pv-${opts.size} ${yt ? 'pv-yt' : `fit-${opts.fit === 'cover' ? 'cover' : 'natural'}`}`}>
                       {yt
                         ? <img src={`https://i.ytimg.com/vi/${yt}/mqdefault.jpg`} alt="" />
                         : <video src={`${src}#t=0.5`} preload="metadata" muted playsInline />}

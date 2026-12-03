@@ -248,16 +248,24 @@ export function VideoCarousel({ videos }) {
   if (!videos?.length) return null;
   const items = videos.map((v) => parseMedia(v, VIDEO_DEFAULTS));
 
+  // Punto activo: el video cuyo inicio está más cerca del borde izquierdo (sirve con tamaños mezclados)
   function onScroll() {
     const el = track.current;
-    if (el) setActive(Math.round(el.scrollLeft / el.clientWidth));
+    if (!el) return;
+    let best = 0;
+    let dist = Infinity;
+    [...el.children].forEach((c, i) => {
+      const d = Math.abs(c.offsetLeft - el.offsetLeft - el.scrollLeft);
+      if (d < dist) { dist = d; best = i; }
+    });
+    setActive(best);
   }
 
   return (
     <div className="video-carousel">
       <div className="video-track" ref={track} onScroll={onScroll}>
         {items.map(({ src, opts }, i) => (
-          <div className="video-slide" key={src + i}>
+          <div className={`video-slide vs-${opts.size}`} key={src + i}>
             {youtubeId(src)
               ? <YouTubeVideo vid={youtubeId(src)} n={i + 1} />
               : <TapVideo src={src} opts={opts} n={i + 1} />}
@@ -363,7 +371,7 @@ function TapVideo({ src, opts, n }) {
   }
 
   return (
-    <div className="tap-video" onClick={onTap}>
+    <div className={`tap-video fit-${opts.fit === 'cover' ? 'cover' : 'natural'}`} onClick={onTap}>
       <video
         ref={ref}
         src={src}
@@ -384,6 +392,19 @@ function TapVideo({ src, opts, n }) {
         </span>
       )}
       {needsTap && playing && <span className="sound-badge">🔇 Toca para escuchar</span>}
+      <button
+        type="button"
+        className="fs-btn"
+        aria-label="Ver en pantalla completa"
+        title="Pantalla completa"
+        onClick={(e) => {
+          e.stopPropagation();
+          const v = ref.current;
+          if (!v) return;
+          if (v.requestFullscreen) v.requestFullscreen().catch(() => {});
+          else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); // iPhone
+        }}
+      >⤢</button>
       {opts.dl && <DownloadButton src={src} name={`nuestro-diciembre-video-${n}.${extOf(src, 'mp4')}`} />}
       <div className="v-progress"><i style={{ width: `${progress * 100}%` }} /></div>
     </div>

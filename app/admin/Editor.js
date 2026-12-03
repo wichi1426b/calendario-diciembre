@@ -623,6 +623,22 @@ export default function Editor({ token, today }) {
                       <span className="thumb-tag">{yt ? '▶️ YouTube' : '🎬'}</span>
                       <button onClick={() => removeItem('videos', i)} disabled={busy} aria-label="Borrar video">✕</button>
                     </div>
+                    <div className="video-format">
+                      <select className="mini-select" value={opts.size} onChange={(e) => setOpt('videos', i, 'size', e.target.value)} disabled={busy} title="Tamaño">
+                        {Object.entries(PHOTO_SIZES).map(([k, l]) => <option key={k} value={k}>📐 {l}</option>)}
+                      </select>
+                      {!yt && (
+                        <label className="opt small">
+                          <input
+                            type="checkbox"
+                            checked={opts.fit !== 'cover'}
+                            onChange={(e) => setOpt('videos', i, 'fit', e.target.checked ? 'natural' : 'cover')}
+                            disabled={busy}
+                          />
+                          🖼️ Completo (forma original)
+                        </label>
+                      )}
+                    </div>
                     {yt ? (
                       <p className="hint">Los videos de YouTube usan su propio reproductor: ella le da play y pausa ahí.</p>
                     ) : (
