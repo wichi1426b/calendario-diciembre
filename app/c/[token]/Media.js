@@ -378,6 +378,11 @@ function TapVideo({ src, opts, n }) {
         playsInline
         loop={opts.loop}
         preload={opts.auto ? 'auto' : 'metadata'}
+        onLoadedMetadata={(e) => {
+          // Proporción real (ancho / alto) para que el recuadro tenga exactamente la forma del video
+          const v = e.currentTarget;
+          if (v.videoWidth && v.videoHeight) v.parentElement.style.setProperty('--ar', String(v.videoWidth / v.videoHeight));
+        }}
         onPlay={() => { setPlaying(true); syncMixer(); }}
         onPause={() => { setPlaying(false); syncMixer(); }}
         onVolumeChange={syncMixer}

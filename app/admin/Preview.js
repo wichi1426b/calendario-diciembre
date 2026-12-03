@@ -54,7 +54,18 @@ export default function Preview({ date, form, extras, packs = {}, unsaved = fals
                     <div key={v + i} className={`preview-video pv-${opts.size} ${yt ? 'pv-yt' : `fit-${opts.fit === 'cover' ? 'cover' : 'natural'}`}`}>
                       {yt
                         ? <img src={`https://i.ytimg.com/vi/${yt}/mqdefault.jpg`} alt="" />
-                        : <video src={`${src}#t=0.5`} preload="metadata" muted playsInline />}
+                        : (
+                          <video
+                            src={`${src}#t=0.5`}
+                            preload="metadata"
+                            muted
+                            playsInline
+                            onLoadedMetadata={(e) => {
+                              const v = e.currentTarget;
+                              if (v.videoWidth && v.videoHeight) v.parentElement.style.setProperty('--ar', String(v.videoWidth / v.videoHeight));
+                            }}
+                          />
+                        )}
                       <span className="pv-tag">
                         {yt ? '▶️ YouTube' : `🎬 Video${opts.auto ? ' · arranca solo' : ''}${opts.loop ? ' · se repite' : ''}${!opts.sound ? ' · sin sonido' : ''}`}
                       </span>
