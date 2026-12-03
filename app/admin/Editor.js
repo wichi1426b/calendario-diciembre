@@ -659,7 +659,7 @@ export default function Editor({ token, today }) {
                   onChange={(e) => { const next = { ...ex, gift_pack: e.target.value }; setEx(next); saveExtras(next, '✅ Regalo guardado.'); }}
                 >
                   {Object.values(allPacks).map((pk) => (
-                    <option key={pk.id} value={pk.id}>{pk.name} ({pk.stickers.length} stickers)</option>
+                    <option key={pk.id} value={pk.id}>{pk.name} ({pk.useLink ? '🔗 link' : `${pk.stickers.length} stickers`})</option>
                   ))}
                 </select>
                 <p className="hint">Ella verá una cajita de regalo 🎁 en este día. El paquete no le llega a su celular hasta que el día se abra.</p>

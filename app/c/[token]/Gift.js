@@ -15,21 +15,58 @@ function platform() {
   return 'otro';
 }
 
+function WhatsAppIcon() {
+  return (
+    <svg className="wa-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2c0 1.3.9 2.5 1.1 2.7.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.6-.3z" />
+    </svg>
+  );
+}
+
 /* =====================================================================
    🎁 REGALO: paquete de stickers dentro de un día
    ===================================================================== */
 export function GiftPack({ gift }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(null); // { stickers: [...], title }
-  if (!gift?.stickers?.length) return null;
+  if (!gift || (!gift.link && !gift.stickers?.length)) return null;
 
   if (!open) {
     return (
       <button className="gift-box" onClick={() => setOpen(true)}>
         <span className="gift-emoji" aria-hidden="true">🎁</span>
         <span className="gift-title">Tienes un regalo</span>
-        <span className="gift-sub">“{gift.name}” · {gift.stickers.length} stickers · Toca para abrirlo</span>
+        <span className="gift-sub">
+          “{gift.name}” · {gift.link ? 'Paquete de stickers' : `${gift.stickers.length} stickers`} · Toca para abrirlo
+        </span>
       </button>
+    );
+  }
+
+  // 🔗 Paquete como link: un solo botón verde, estilo WhatsApp
+  if (gift.link) {
+    return (
+      <section className="gift-open">
+        <div className="gift-head">
+          {gift.tray && <img src={gift.tray} alt="" className="gift-tray" />}
+          <div>
+            <p className="gift-name">{gift.name}</p>
+            <p className="gift-count">Paquete de stickers para ti 💗</p>
+          </div>
+        </div>
+        <a className="pg-btn wa-send wa-add" href={gift.link} target="_blank" rel="noopener noreferrer">
+          <WhatsAppIcon /> Agregar a WhatsApp
+        </a>
+        <p className="link-note">Se abre <b>{gift.host}</b>: ahí toca <b>“Agregar a WhatsApp”</b> 💚</p>
+        <details className="sticker-help mini">
+          <summary>¿No se abre o no aparece el botón?</summary>
+          <ol>
+            <li>Si te pide instalar una app (por ejemplo <b>Sticker.ly</b>), instálala: es gratis.</li>
+            <li>Vuelve aquí y toca otra vez el botón verde.</li>
+            <li>Elige <b>“Agregar a WhatsApp”</b>: el paquete queda en tu bandeja de stickers 😊</li>
+          </ol>
+        </details>
+      </section>
     );
   }
 
@@ -162,17 +199,16 @@ export function StickerHelp() {
   useEffect(() => { setOs(platform()); }, []);
   return (
     <div className="sticker-help">
-      <details open>
-        <summary>✅ Si te llegó como <b>sticker</b></summary>
-        <ol>
-          <li>En el chat, <b>mantén presionado</b> el sticker.</li>
-          <li>Toca <b>“Agregar a favoritos” ⭐</b>.</li>
-          <li>Listo: lo encuentras en el ícono de stickers 😊 → pestaña ⭐ y lo puedes usar cuando quieras.</li>
-        </ol>
-      </details>
+      {/* Lo esencial, corto */}
+      <ol className="quick-steps">
+        <li><span>💬</span> Envíalo a tu chat <b>“Tú”</b></li>
+        <li><span>👆</span> <b>Mantén presionado</b> el sticker</li>
+        <li><span>⭐</span> Toca <b>“Agregar a favoritos”</b></li>
+      </ol>
 
+      {/* El resto, solo si lo necesita */}
       <details>
-        <summary>📷 Si te llegó como <b>foto</b> (pasa en algunos celulares)</summary>
+        <summary>¿Te llegó como <b>foto</b>? Ver qué hacer</summary>
         <p className="help-sub"><b>Opción 1 · Rápida, sin instalar nada</b></p>
         <ol>
           <li>Guarda la imagen en tu galería ({os === 'ios' ? 'tócala → compartir → “Guardar imagen”' : 'tócala → ⋮ → “Guardar”'}).</li>

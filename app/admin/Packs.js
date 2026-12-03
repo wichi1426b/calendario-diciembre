@@ -94,6 +94,19 @@ export default function Packs({ packs, setPacks, onChanged }) {
     setBusy('');
   }
 
+  // 🔗 Paquete como link: solo links https (por ejemplo Sticker.ly)
+  async function setLink(pack, patch) {
+    const next = { ...pack, ...patch };
+    if (next.useLink && next.link && !/^https:\/\/\S{4,}$/.test(next.link.trim())) {
+      setStatus('El link tiene que empezar con https:// (cópialo completo desde la página del paquete).');
+      return;
+    }
+    try {
+      await persist({ ...packs, [pack.id]: { ...next, link: (next.link || '').trim() } },
+        next.useLink ? (next.link ? '✅ Listo: ella recibirá el link del paquete.' : '🔗 Pega el link del paquete.') : '✅ Ella recibirá los stickers que subiste.');
+    } catch (err) { setStatus(`Error: ${err.message}`); }
+  }
+
   async function toggleNoBg(pack, idx) {
     const st = pack.stickers[idx];
     setBusy(pack.id);
@@ -163,13 +176,40 @@ export default function Packs({ packs, setPacks, onChanged }) {
             <div className="pack-head">
               {pack.tray ? <img className="pack-tray" src={pack.tray} alt="" /> : <span className="pack-tray empty">🎁</span>}
               <input className="pack-name" defaultValue={pack.name} onBlur={(e) => rename(pack, e.target.value)} />
-              <span className={`pack-count ${n < 3 ? 'warn' : ''}`}>
-                {n}/30 {n < 3 ? '· mínimo 3 para un paquete de WhatsApp' : ''}
-              </span>
+              {pack.useLink ? (
+                <span className="pack-count">🔗 Se envía como link</span>
+              ) : (
+                <span className={`pack-count ${n < 3 ? 'warn' : ''}`}>
+                  {n}/30 {n < 3 ? '· mínimo 3 para un paquete de WhatsApp' : ''}
+                </span>
+              )}
               <button className="btn" onClick={() => removePack(pack)} disabled={busy === pack.id}>🗑️</button>
             </div>
 
-            <div className="pack-grid">
+            {/* 🔗 Enviar como link (arriba de los stickers) */}
+            <div className={`pack-link ${pack.useLink ? 'on' : ''}`}>
+              <label className="opt">
+                <input type="checkbox" checked={!!pack.useLink} onChange={() => setLink(pack, { useLink: !pack.useLink })} disabled={busy === pack.id} />
+                🔗 Enviar como link (el paquete ya está armado en otra página)
+              </label>
+              {pack.useLink && (
+                <>
+                  <input
+                    className="pack-link-input"
+                    placeholder="Pega aquí el link del paquete, ej. https://sticker.ly/s/XXXX"
+                    defaultValue={pack.link || ''}
+                    onBlur={(e) => { if (e.target.value.trim() !== (pack.link || '')) setLink(pack, { link: e.target.value }); }}
+                    inputMode="url"
+                  />
+                  <p className="hint">
+                    Con este check marcado, ella recibe <b>solo el link</b> (los stickers subidos de abajo no se le envían).
+                    {pack.link && <> · <a href={pack.link} target="_blank" rel="noopener noreferrer">Probar el link ↗</a></>}
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className={`pack-grid ${pack.useLink ? 'muted' : ''}`}>
               {pack.stickers.map((st, i) => (
                 <div key={st.id || st.url} className="pack-sticker">
                   <div className="pack-img">
@@ -191,7 +231,7 @@ export default function Packs({ packs, setPacks, onChanged }) {
               ))}
             </div>
 
-            <label className={`btn file-btn ${busy === pack.id ? 'disabled' : ''}`}>
+            <label className={`btn file-btn ${busy === pack.id ? 'disabled' : ''} ${pack.useLink ? 'muted' : ''}`}>
               {busy === pack.id ? 'Preparando…' : '➕ Agregar stickers (imágenes o GIFs)'}
               <input
                 type="file"

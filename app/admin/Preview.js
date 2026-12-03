@@ -58,7 +58,7 @@ export default function Preview({ date, form, extras, packs = {} }) {
               <div className="gift-box preview-static">
                 <span className="gift-emoji" aria-hidden="true">🎁</span>
                 <span className="gift-title">Tienes un regalo</span>
-                <span className="gift-sub">“{gift.name}” · {gift.stickers.length} stickers</span>
+                <span className="gift-sub">“{gift.name}” · {gift.useLink ? `🔗 link (${gift.link ? 'listo' : 'falta pegarlo'})` : `${gift.stickers.length} stickers`}</span>
               </div>
             )}
 
