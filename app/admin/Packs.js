@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { isGif, compressImage, makeSticker, serverSticker, uploadFile } from './uploads';
+import { isGif, compressImage, makeSticker, serverSticker, uploadFile, saveInLine } from './uploads';
 
 // 🎁 Biblioteca de paquetes de stickers (solo tú la ves).
 // Cada imagen que subes se convierte sola en sticker de WhatsApp:
@@ -24,7 +24,7 @@ export default function Packs({ packs, setPacks, onChanged }) {
   const list = Object.values(packs || {});
 
   async function persist(next, okMsg) {
-    const res = await fetch('/api/admin/packs', {
+    const res = await saveInLine('/api/admin/packs', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ packs: next }),

@@ -6,7 +6,7 @@ import { prettyDate, countdownText, SPECIALS } from '@/lib/dates';
 // Vista previa "tipo celular" de un día, tal como lo verá ella.
 // Solo existe en tu panel. Se actualiza en vivo mientras editas.
 // (Los videos se muestran como miniaturas quietas, para que no suenen mientras editas.)
-export default function Preview({ date, form, extras, packs = {} }) {
+export default function Preview({ date, form, extras, packs = {}, unsaved = false }) {
   const gift = extras.gift_on ? packs[extras.gift_pack] : null;
   const special = SPECIALS[date];
   const day = Number(date.slice(8));
@@ -16,6 +16,9 @@ export default function Preview({ date, form, extras, packs = {} }) {
         <b>📱 Vista previa</b>
         <small>Así lo verá ella en su celular</small>
       </div>
+      {unsaved && (
+        <p className="unsaved-badge">● Hay cambios sin guardar: ella todavía NO los ve. Presiona “Guardar día”.</p>
+      )}
       <div className="phone">
         <div className="phone-screen">
           <article className="modal preview-modal">

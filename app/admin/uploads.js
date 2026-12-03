@@ -5,6 +5,15 @@ import { supabaseBrowser } from '@/lib/supabaseBrowser';
 // (las usan los días y los paquetes de stickers).
 const BUCKET = 'calendario';
 
+// Guardados de ajustes, extras y paquetes: SIEMPRE de a uno, en fila.
+// Si marcas varias cosas seguidas, cada guardado espera al anterior y ninguno pisa al otro.
+let saveLine = Promise.resolve();
+export function saveInLine(url, options) {
+  const run = saveLine.then(() => fetch(url, options));
+  saveLine = run.catch(() => {});
+  return run;
+}
+
 export const isGif = (name) => /\.gif($|[?#])/i.test(String(name || ''));
 
 export const MAX_MB = 50; // límite por archivo del plan gratis de Supabase

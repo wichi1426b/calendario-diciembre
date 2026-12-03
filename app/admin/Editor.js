@@ -4,7 +4,7 @@ import { supabaseBrowser, channelName } from '@/lib/supabaseBrowser';
 import { SPECIALS, prettyDate, allDates } from '@/lib/dates';
 import { parseMedia, buildMedia, effectiveFit, isGifUrl, stickerUrl, VIDEO_DEFAULTS, PHOTO_DEFAULTS, PHOTO_SIZES } from '@/lib/media';
 import Preview from './Preview';
-import { isGif, compressImage, makeSticker, serverSticker, mimeOf, uploadFile } from './uploads';
+import { isGif, compressImage, makeSticker, serverSticker, mimeOf, uploadFile, saveInLine } from './uploads';
 import Packs from './Packs';
 
 const BUCKET = 'calendario';
@@ -97,7 +97,7 @@ export default function Editor({ token, today }) {
     setCountdown(nextVal);
     setBgStatus('Guardando…');
     try {
-      const res = await fetch('/api/admin/settings', {
+      const res = await saveInLine('/api/admin/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ countdown: nextVal }),
@@ -117,16 +117,41 @@ export default function Editor({ token, today }) {
   // ---------- Extras de cada día: mensaje secreto y contraseña ----------
   const [allExtras, setAllExtras] = useState({});
   const [ex, setEx] = useState(EXTRA_EMPTY);
-  useEffect(() => { setEx({ ...EXTRA_EMPTY, ...(allExtras[sel] || {}) }); }, [sel, allExtras]);
+  // Los extras llevan adentro el día al que pertenecen (__date), para no guardarlos nunca en otro día
+  useEffect(() => { setEx({ ...EXTRA_EMPTY, ...(allExtras[sel] || {}), __date: sel }); }, [sel, allExtras]);
   const setX = (k, v) => setEx((e) => ({ ...e, [k]: v }));
 
+  // ¿Hay cambios que ella todavía NO ve?
+  const exSaved = { ...EXTRA_EMPTY, ...(allExtras[sel] || {}) };
+  const { __date: exDate, ...exData } = ex;
+  const exDirty = exDate === sel && JSON.stringify({ ...EXTRA_EMPTY, ...exData }) !== JSON.stringify(exSaved);
+  const savedRow = rows[sel] || {};
+  const textDirty = (form.title || '') !== (savedRow.title || '') || (form.message || '') !== (savedRow.message || '');
+
+  // Los textos de los extras (mensaje secreto, contraseña, pista) se guardan solos
+  // 1 segundo después de que dejas de escribir. Si falla (por ejemplo, sin internet), reintenta solo.
+  const [exRetry, setExRetry] = useState(0);
+  useEffect(() => {
+    if (!exDirty || ex.__date !== sel) return;
+    if (ex.pass_on && !String(ex.password || '').trim()) return; // falta la contraseña
+    if (ex.secret_on && !String(ex.secret || '').trim()) return; // falta el mensaje
+    let retry = null;
+    const t = setTimeout(async () => {
+      const okSave = await saveExtras(ex, '✅ Guardado automáticamente. Ella ya lo ve así.');
+      if (!okSave) retry = setTimeout(() => setExRetry((n) => n + 1), 3000);
+    }, 1000);
+    return () => { clearTimeout(t); clearTimeout(retry); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ex, exDirty, exRetry]);
+
   async function saveExtras(next = ex, okMsg = '✅ Extras guardados.') {
+    if (next.__date && next.__date !== sel) return false; // son de otro día: no se guardan aquí
     if (next.pass_on && !String(next.password || '').trim()) {
       setStatus('🔐 Escribe la contraseña y luego presiona "Guardar día".');
       return false;
     }
     try {
-      const res = await fetch('/api/admin/extras', {
+      const res = await saveInLine('/api/admin/extras', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ date: sel, ...next }),
@@ -178,7 +203,7 @@ export default function Editor({ token, today }) {
     setBgStatus('Guardando…');
     const old = bg;
     try {
-      const res = await fetch('/api/admin/settings', {
+      const res = await saveInLine('/api/admin/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ bg_music_url: url }),
@@ -652,12 +677,16 @@ export default function Editor({ token, today }) {
             </label>
             {ex.gift_on && (
               <div className="extra-box">
+                {!allPacks[ex.gift_pack] && (
+                  <p className="warn-box">⚠️ El paquete que habías elegido ya no existe. Elige otro abajo, o ella no verá ningún regalo.</p>
+                )}
                 <select
                   className="mini-select big"
                   value={ex.gift_pack}
                   disabled={busy}
                   onChange={(e) => { const next = { ...ex, gift_pack: e.target.value }; setEx(next); saveExtras(next, '✅ Regalo guardado.'); }}
                 >
+                  {!allPacks[ex.gift_pack] && <option value="">— Elige un paquete —</option>}
                   {Object.values(allPacks).map((pk) => (
                     <option key={pk.id} value={pk.id}>{pk.name} ({pk.useLink ? '🔗 link' : `${pk.stickers.length} stickers`})</option>
                   ))}
@@ -689,12 +718,14 @@ export default function Editor({ token, today }) {
           </div>
 
           <div className="save-row">
-            <button className="btn primary" onClick={saveAll} disabled={busy}>Guardar día</button>
+            <button className={`btn primary ${textDirty ? 'pulse-save' : ''}`} onClick={saveAll} disabled={busy}>
+              {textDirty ? '💾 Guardar día (hay cambios sin guardar)' : 'Guardar día'}
+            </button>
             <span className="status">{status}</span>
           </div>
         </section>
 
-        <Preview date={sel} form={form} extras={ex} packs={allPacks} />
+        <Preview date={sel} form={form} extras={ex} packs={allPacks} unsaved={textDirty || exDirty} />
       </div>
     </main>
   );

@@ -594,3 +594,9 @@ html.lite .gift-emoji { animation: none; }
 .pack-link .hint a { color: var(--gold); }
 .file-btn.muted { opacity: .55; }
 .pack-grid.muted { opacity: .4; }
+
+/* ---------- Avisos de "sin guardar" (panel) ---------- */
+.unsaved-badge { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(255, 207, 138, .15); color: #ffcf8a; font-size: 13px; font-weight: 700; border: 1px solid rgba(255, 207, 138, .4); }
+.warn-box { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(255, 85, 119, .15); color: #ffb3c1; font-size: 13px; }
+.btn.primary.pulse-save { box-shadow: 0 0 0 0 rgba(255, 122, 154, .7); animation: save-pulse 1.6s ease-in-out infinite; }
+@keyframes save-pulse { 50% { box-shadow: 0 0 0 6px rgba(255, 122, 154, 0); } }
