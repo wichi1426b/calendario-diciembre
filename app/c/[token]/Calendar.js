@@ -246,7 +246,7 @@ export default function Calendar({ token, initial }) {
               />
             ) : (
               <>
-                <MusicButton key={selected.date} src={selected.music_url} />
+                <MusicButton key={`musica-${selected.date}`} src={selected.music_url} />
                 <p className="m-date">{prettyDate(selected.date)}</p>
                 {selected.special && (
                   <p className="m-special">{selected.special.emoji} {selected.special.label}</p>
@@ -258,14 +258,14 @@ export default function Calendar({ token, initial }) {
                 {/* Mensaje secreto (mantener presionado o raspar) */}
                 {!unlocking && selected.secret && (
                   selected.secret.mode === 'scratch'
-                    ? <SecretScratch key={selected.date} text={selected.secret.text} />
-                    : <SecretHold key={selected.date} text={selected.secret.text} />
+                    ? <SecretScratch key={`secreto-${selected.date}`} date={selected.date} text={selected.secret.text} />
+                    : <SecretHold key={`secreto-${selected.date}`} date={selected.date} text={selected.secret.text} />
                 )}
 
                 {/* Fotos y videos se montan cuando termina el candado, para que la animación vaya fluida */}
                 {!unlocking && <PhotoGrid photos={selected.photos} />}
                 {!unlocking && <VideoCarousel videos={selected.videos} />}
-                {!unlocking && <GiftPack key={selected.date} gift={selected.gift} />}
+                {!unlocking && <GiftPack key={`regalo-${selected.date}`} date={selected.date} gift={selected.gift} />}
                 <p className="m-sign">Siempre tuyo ❤️</p>
               </>
             )}

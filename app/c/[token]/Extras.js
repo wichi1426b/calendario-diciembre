@@ -57,21 +57,36 @@ export function Countdown({ today, onZero }) {
   );
 }
 
+/* Recuerda en el celular de ella qué secretos ya descubrió, para no hacerla raspar de nuevo
+   cada vez que vuelve. Si cambias el texto del secreto, vuelve a aparecer para descubrir. */
+function secretKey(date, text) {
+  let h = 0;
+  for (const ch of String(text)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return `secreto:${date}:${h.toString(36)}`;
+}
+function remembered(key) {
+  try { return typeof window !== 'undefined' && localStorage.getItem(key) === '1'; } catch { return false; }
+}
+function remember(key) {
+  try { localStorage.setItem(key, '1'); } catch {}
+}
+
 /* =====================================================================
    🤫 MENSAJE SECRETO — opción 1: mantener presionado
    ===================================================================== */
 const HOLD_MS = 1500;
 
-export function SecretHold({ text }) {
+export function SecretHold({ text, date }) {
+  const memo = secretKey(date, text);
   const [holding, setHolding] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => remembered(memo));
   const timer = useRef(null);
 
   const start = (e) => {
     e.preventDefault();
     if (open) return;
     setHolding(true);
-    timer.current = setTimeout(() => { setOpen(true); setHolding(false); navigator.vibrate?.(40); }, HOLD_MS);
+    timer.current = setTimeout(() => { setOpen(true); setHolding(false); remember(memo); navigator.vibrate?.(40); }, HOLD_MS);
   };
   const stop = () => {
     clearTimeout(timer.current);
@@ -99,7 +114,9 @@ export function SecretHold({ text }) {
 /* =====================================================================
    🤫 MENSAJE SECRETO — opción 2: raspar como tarjeta de lotería
    ===================================================================== */
-export function SecretScratch({ text }) {
+export function SecretScratch({ text, date }) {
+  const memo = secretKey(date, text);
+  const [already] = useState(() => remembered(memo)); // ya lo había raspado antes
   const wrap = useRef(null);
   const canvas = useRef(null);
   const [done, setDone] = useState(false);
@@ -176,6 +193,7 @@ export function SecretScratch({ text }) {
         finished = true;
         setDone(true);
         navigator.vibrate?.(40);
+        remember(memo);
         setTimeout(() => setGone(true), 600);
       }
     };
@@ -193,6 +211,7 @@ export function SecretScratch({ text }) {
     };
   }, []);
 
+  if (already) return <SecretRevealed text={text} />;
   return (
     <div className="secret-scratch" ref={wrap}>
       <div className="ss-text">

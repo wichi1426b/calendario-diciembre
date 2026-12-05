@@ -42,8 +42,12 @@ function WhatsAppIcon() {
 /* =====================================================================
    🎁 REGALO: paquete de stickers dentro de un día
    ===================================================================== */
-export function GiftPack({ gift }) {
-  const [open, setOpen] = useState(false);
+export function GiftPack({ gift, date }) {
+  const memo = `regalo:${date}`;
+  const [open, setOpenState] = useState(() => {
+    try { return typeof window !== 'undefined' && localStorage.getItem(memo) === '1'; } catch { return false; }
+  });
+  const setOpen = (v) => { setOpenState(v); if (v) { try { localStorage.setItem(memo, '1'); } catch {} } };
   const [sheet, setSheet] = useState(null); // { stickers: [...], title }
   if (!gift || (!gift.link && !gift.stickers?.length)) return null;
 
