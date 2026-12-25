@@ -52,6 +52,24 @@ export default function Calendar({ token, initial }) {
   // Flechita "¡Toca aquí!": se muestra en el día de hoy hasta que ella lo abra en este celular.
   // (Se guarda en el celular, así no se esconde si tú lo abres desde el tuyo para probar.)
   const [hintDate, setHintDate] = useState(null);
+  // ✨ Novedades: días que ella ya había abierto, pero que cambiaste después (por ejemplo, agregaste un video)
+  const [seen, setSeen] = useState({});
+  useEffect(() => {
+    const m = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('visto:')) m[k.slice(6)] = Number(localStorage.getItem(k)) || 0;
+      }
+    } catch {}
+    setSeen(m);
+  }, []);
+  const isNew = (day) => {
+    if (day.locked || day.protected || !day.updatedAt) return false;
+    const last = Math.max(seen[day.date] || 0, day.openedAt ? Date.parse(day.openedAt) : 0);
+    if (!last) return false; // nunca lo abrió: de eso se encarga la flechita "¡Toca aquí!"
+    return Date.parse(day.updatedAt) > last + 60 * 1000;
+  };
   useEffect(() => {
     const t = cal.days.find((d) => d.date === cal.today && !d.locked);
     let seen = false;
@@ -150,6 +168,9 @@ export default function Calendar({ token, initial }) {
     setOpenDay(day.date);
     if (day.date === hintDate) setHintDate(null);
     try { localStorage.setItem(`abierto:${day.date}`, '1'); } catch {}
+    const now = Date.now();
+    try { localStorage.setItem(`visto:${day.date}`, String(now)); } catch {}
+    setSeen((m) => ({ ...m, [day.date]: now }));
     if (!cal.preview) {
       fetch('/api/open', {
         method: 'POST',
@@ -176,6 +197,21 @@ export default function Calendar({ token, initial }) {
         <h1>Nuestro Diciembre</h1>
         <p className="sub">{headline}</p>
         {cal.countdown && <Countdown today={cal.today} onZero={refresh} />}
+        {(() => {
+          const nuevo = [...cal.days].reverse().find(isNew);
+          if (!nuevo) return null;
+          const que = nuevo.videos?.length ? 'un video esperándote 🎬' : nuevo.photos?.length ? 'fotos nuevas para ti 📸' : 'una sorpresa nueva';
+          return (
+            <button className="new-banner" onClick={() => handleClick(nuevo)}>
+              <span className="nb-dot" aria-hidden="true" />
+              <span>
+                <b>¡Hay algo nuevo que aún no has visto!</b>
+                <br />Entra al día {dayNumber(nuevo.date)}: hay {que}
+              </span>
+              <span className="nb-go">Ver ➜</span>
+            </button>
+          );
+        })()}
         {cal.preview && <p className="preview-badge">Vista previa del programador: todo desbloqueado</p>}
       </header>
 
@@ -200,6 +236,7 @@ export default function Calendar({ token, initial }) {
               past && 'past',
               day.special && 'special',
               hint && 'has-hint',
+              isNew(day) && 'is-new',
             ].filter(Boolean).join(' ');
             return (
               <button key={day.date} className={cls} onClick={() => handleClick(day)}>
@@ -209,6 +246,7 @@ export default function Calendar({ token, initial }) {
                 {isJan && <span className="mon">{shortMonth(day.date)}</span>}
                 {day.special && <span className="emo">{day.special.emoji}</span>}
                 {day.protected && <span className="pw-badge" aria-label="Con contraseña">🔐</span>}
+                {isNew(day) && <span className="new-badge">Nuevo</span>}
                 {hint && (
                   <span className={`tap-hint ${col === 0 ? 'left' : col === 6 ? 'right' : ''}`} aria-hidden="true">
                     <span className="tap-bubble">¡Toca aquí!</span>
