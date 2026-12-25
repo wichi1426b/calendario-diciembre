@@ -6,6 +6,7 @@ import { parseMedia, buildMedia, effectiveFit, isGifUrl, stickerUrl, VIDEO_DEFAU
 import Preview from './Preview';
 import { isGif, compressImage, makeSticker, serverSticker, mimeOf, uploadFile, saveInLine } from './uploads';
 import Packs from './Packs';
+import History from './History';
 
 const BUCKET = 'calendario';
 
@@ -15,7 +16,7 @@ function youtubeId(url) {
 }
 const EMPTY = { title: '', message: '', photos: [], videos: [], music_url: '' };
 
-const EXTRA_EMPTY = { secret_on: false, secret: '', secret_mode: 'hold', pass_on: false, password: '', hint: '', gift_on: false, gift_pack: '' };
+const EXTRA_EMPTY = { secret_on: false, secret: '', secret_mode: 'hold', pass_on: false, password: '', hint: '', gift_on: false, gift_pack: '', notify_at: 0 };
 
 // Fecha y hora en Bolivia: "mar 2 dic, 21:14"
 function fmtVisit(t) {
@@ -530,6 +531,8 @@ export default function Editor({ token, today }) {
         {bgStatus && <p className="status">{bgStatus}</p>}
       </div>
 
+      <History dates={dates} rows={rows} extras={allExtras} packs={allPacks} today={today} />
+
       <Packs
         packs={allPacks}
         setPacks={setAllPacks}
@@ -762,6 +765,32 @@ export default function Editor({ token, today }) {
                 </div>
               </div>
             )}
+
+            {(() => {
+              const lastOpen = rows[sel]?.opened_at ? Date.parse(rows[sel].opened_at) : 0;
+              const pending = ex.notify_at > 0 && ex.notify_at > lastOpen;
+              const seenIt = ex.notify_at > 0 && !pending;
+              return (
+                <div className={`notify-box ${pending ? 'on' : ''}`}>
+                  <label className="opt">
+                    <input
+                      type="checkbox"
+                      checked={pending}
+                      disabled={busy || sel > today}
+                      onChange={() => saveExtras({ ...ex, notify_at: pending ? 0 : Date.now() }, pending ? '✅ Aviso quitado.' : '📣 Listo: ella verá "Hay algo nuevo" en este día.')}
+                    />
+                    📣 Avisarle que hay algo nuevo en este día
+                  </label>
+                  <p className="hint">
+                    {sel > today ? 'Este día todavía tiene candado: ella lo verá cuando llegue la fecha.'
+                      : pending ? '⏳ Pendiente: ella todavía NO lo ha visto.'
+                      : seenIt ? `✅ Ella ya lo vio${lastOpen ? ' el ' + new Date(lastOpen).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}.`
+                      : lastOpen ? `👀 Lo vio por última vez el ${new Date(lastOpen).toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`
+                      : 'Ella todavía no abrió este día.'}
+                  </p>
+                </div>
+              );
+            })()}
 
             <label className="opt">
               <input type="checkbox" checked={ex.gift_on} onChange={() => toggleExtra('gift_on')} disabled={busy} />

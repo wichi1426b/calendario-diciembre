@@ -65,9 +65,11 @@ export default function Calendar({ token, initial }) {
     setSeen(m);
   }, []);
   const isNew = (day) => {
-    if (day.locked || day.protected || !day.updatedAt) return false;
+    if (day.locked || day.protected) return false;
     const last = Math.max(seen[day.date] || 0, day.openedAt ? Date.parse(day.openedAt) : 0);
-    if (!last) return false; // nunca lo abrió: de eso se encarga la flechita "¡Toca aquí!"
+    // Aviso pedido desde el panel (📣): se muestra hasta que ella abra el día
+    if (day.notifyAt && day.notifyAt > last) return true;
+    if (!last || !day.updatedAt) return false; // nunca lo abrió: de eso se encarga la flechita "¡Toca aquí!"
     return Date.parse(day.updatedAt) > last + 60 * 1000;
   };
   useEffect(() => {
