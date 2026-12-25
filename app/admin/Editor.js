@@ -54,39 +54,19 @@ export default function Editor({ token, today }) {
 
   // ---------- 🎬 Videos cargados (subidos aparte, listos para agregar a un día) ----------
   const [library, setLibrary] = useState([]);
-  const [libDay, setLibDay] = useState({});
-  const [libStatus, setLibStatus] = useState('');
   useEffect(() => {
     fetch('/api/admin/library', { cache: 'no-store' })
       .then((r) => r.json()).then((d) => setLibrary(d.videos || [])).catch(() => {});
   }, []);
   const usedIn = (url) => dates.filter((d) => (rows[d]?.videos || []).some((v) => String(v).split('#')[0] === url));
 
-  async function addVideoToDay(url) {
-    const date = libDay[url] || sel;
-    const r = rows[date] || {};
-    const current = (r.videos && r.videos.length ? r.videos : [r.video_url]).filter(Boolean);
-    if (current.some((v) => String(v).split('#')[0] === url)) { setLibStatus('Ese video ya está en ese día.'); return; }
-    setLibStatus('Agregando…');
-    const body = {
-      date,
-      title: r.title || '',
-      message: r.message || '',
-      photos: r.photos || [],
-      videos: [...current, url],
-      music_url: r.music_url || '',
-    };
-    try {
-      const res = await fetch('/api/admin/days', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'No se pudo agregar');
-      setRows((m) => ({ ...m, [date]: d.day }));
-      channelRef.current?.send({ type: 'broadcast', event: 'refresh', payload: { date } });
-      setSel(date);
-      setLibStatus(`✅ Agregado al ${prettyDate(date)}. Abajo, en "Videos", puedes elegir tamaño, completo, arranca solo, etc.`);
-    } catch (err) {
-      setLibStatus(`Error: ${err.message}`);
-    }
+  const [useLib, setUseLib] = useState(false);
+  async function addLibraryVideo(url) {
+    if (form.videos.some((v) => String(v).split('#')[0] === url)) { setStatus('Ese video ya está en este día.'); return; }
+    const next = { ...form, videos: [...form.videos, url] };
+    setForm(next);
+    setUseLib(false);
+    await save(next, '✅ Video agregado. Elige abajo su tamaño, si arranca solo, si suena la música, etc.');
   }
 
   // ---------- Música de fondo (para todo el calendario) ----------
@@ -550,31 +530,6 @@ export default function Editor({ token, today }) {
         {bgStatus && <p className="status">{bgStatus}</p>}
       </div>
 
-      {library.length > 0 && (
-        <div className="card library-card">
-          <h2>🎬 Videos cargados <small>· subidos aparte (por ejemplo, los muy pesados), listos para agregar a un día</small></h2>
-          {library.map((v) => {
-            const used = usedIn(v.url);
-            return (
-              <div key={v.url} className="library-item">
-                <video src={`${v.url}#t=1`} preload="metadata" muted playsInline />
-                <div className="library-info">
-                  <b>{v.name.length > 20 ? 'Video ' + v.name.slice(0, 6) : v.name}</b> <small>· {v.mb} MB</small>
-                  <p className="hint">{used.length ? `Ya está en: ${used.map((d) => prettyDate(d)).join(', ')}` : 'Todavía no está en ningún día.'}</p>
-                  <div className="video-row">
-                    <select className="mini-select big" value={libDay[v.url] || sel} onChange={(e) => setLibDay((m) => ({ ...m, [v.url]: e.target.value }))}>
-                      {dates.map((d) => <option key={d} value={d}>{prettyDate(d)}{d > today ? ' 🔒' : ''}</option>)}
-                    </select>
-                    <button className="btn primary" onClick={() => addVideoToDay(v.url)}>Agregar a este día</button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-          {libStatus && <p className="status">{libStatus}</p>}
-        </div>
-      )}
-
       <Packs
         packs={allPacks}
         setPacks={setAllPacks}
@@ -738,6 +693,30 @@ export default function Editor({ token, today }) {
             >Agregar</button>
           </div>
           <input type="file" accept="video/*,.gif,image/gif" multiple onChange={(e) => onUpload(e, 'videos')} disabled={busy} />
+          {library.length > 0 && (
+            <div className={`lib-pick ${useLib ? 'on' : ''}`}>
+              <label className="opt">
+                <input type="checkbox" checked={useLib} onChange={() => setUseLib((x) => !x)} disabled={busy} />
+                📂 Usar un video ya cargado ({library.filter((v) => usedIn(v.url).length === 0).length} sin usar)
+              </label>
+              {useLib && library.map((v) => {
+                const used = usedIn(v.url);
+                const here = used.includes(sel);
+                return (
+                  <div key={v.url} className="library-item">
+                    <video src={`${v.url}#t=1`} preload="metadata" muted playsInline />
+                    <div className="library-info">
+                      <b>Video · {v.mb} MB</b>
+                      <p className="hint">{used.length ? `Ya está en: ${used.map((d) => prettyDate(d)).join(', ')}` : 'Todavía sin usar'}</p>
+                      <button className="btn primary" onClick={() => addLibraryVideo(v.url)} disabled={busy || here}>
+                        {here ? 'Ya está en este día' : 'Agregar a este día'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           <label>Música</label>
           {form.music_url ? (
