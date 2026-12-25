@@ -694,3 +694,12 @@ html.lite .gift-emoji { animation: none; }
 .vs-m .tap-video.fit-natural, .vs-s .tap-video.fit-natural { width: min(100%, calc(50vh * var(--ar, 1.7778))); }
 .tap-video.fit-natural video { width: 100%; max-height: none; }
 .preview-video.fit-natural video { width: min(100%, calc(40vh * var(--ar, 1.7778))); max-height: none; }
+
+/* ---------- 🎬 Videos cargados (panel) ---------- */
+.library-card { margin: 0 0 14px; display: grid; gap: 10px; }
+.library-card h2 { margin: 0; font-size: 18px; }
+.library-card h2 small { color: var(--muted); font-weight: 400; font-size: 13px; }
+.library-item { display: flex; gap: 12px; align-items: flex-start; padding: 10px; border-radius: 12px; background: rgba(0,0,0,.2); flex-wrap: wrap; }
+.library-item video { width: 120px; height: 120px; object-fit: cover; border-radius: 10px; background: #000; }
+.library-info { flex: 1; min-width: 220px; display: grid; gap: 6px; }
+.library-info .hint { margin: 0; }
