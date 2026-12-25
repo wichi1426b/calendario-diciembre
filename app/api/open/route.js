@@ -16,9 +16,8 @@ export async function POST(req) {
   await Promise.all([
     supabaseAdmin()
       .from('days')
-      .update({ opened_at: new Date().toISOString() })
-      .eq('date', date)
-      .is('opened_at', null),
+      .update({ opened_at: new Date().toISOString() }) // última vez que ella lo abrió
+      .eq('date', date),
     addVisit({ type: 'open', date, ua: req.headers.get('user-agent') || '' }).catch(() => {}),
   ]);
   return NextResponse.json({ ok: true });

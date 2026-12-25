@@ -225,7 +225,7 @@ export default function Calendar({ token, initial }) {
           ))}
           {cal.days.map((day, idx) => {
             const isToday = day.date === cal.today;
-            const hint = day.date === hintDate;
+            const hint = day.date === hintDate && !isNew(day);
             const col = (startOffset() + idx) % 7;
             const past = !day.locked && !isToday;
             const isJan = day.date.startsWith('2027');

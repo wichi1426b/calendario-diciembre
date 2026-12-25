@@ -569,7 +569,7 @@ export default function Editor({ token, today }) {
           </h2>
           <p className="hint">
             {sel > today ? '🔒 Bloqueado para ella hasta ese día.' : '🔓 Ella ya puede ver este día.'}
-            {rows[sel]?.opened_at && ` 👀 Lo vio el ${new Date(rows[sel].opened_at).toLocaleString('es-BO')}.`}
+            {rows[sel]?.opened_at && ` 👀 Lo vio por última vez el ${new Date(rows[sel].opened_at).toLocaleString('es-BO')}.`}
           </p>
 
           <label>Título</label>
