@@ -8,6 +8,7 @@ import { PhotoGrid, VideoCarousel, MusicButton, BackgroundMusic } from './Media'
 import Unlock from './Unlock';
 import { Countdown, SecretHold, SecretScratch, PasswordGate } from './Extras';
 import { GiftPack } from './Gift';
+import { Fireworks, Memories, ClosingCountdown, ClosingScreen } from './Closing';
 import CopyText from './CopyText';
 
 const WEEK = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -43,7 +44,8 @@ function Snow() {
   );
 }
 
-export default function Calendar({ token, initial }) {
+export default function Calendar({ token, initial, forceClosing = false }) {
+  const [browse, setBrowse] = useState(false); // después del cierre: volver a ver el calendario
   const [cal, setCal] = useState(initial);
   const [openDay, setOpenDay] = useState(null);
   const [unlocking, setUnlocking] = useState(false);
@@ -190,6 +192,22 @@ export default function Calendar({ token, initial }) {
       ? 'Nuestro diciembre terminó, pero lo nuestro sigue ❤️'
       : countdownText(cal.today) || 'Un mensaje nuevo cada día ❤️';
 
+  // 🏁 Cierre: pantalla de despedida (o "sellado" si lo cerraste solo para ti)
+  const isClosed = Boolean(cal.sealed || cal.closing?.closed || forceClosing);
+  if (isClosed && (cal.sealed || !browse)) {
+    return (
+      <main className="page">
+        <BackgroundMusic src={cal.bgMusic} />
+        <ClosingScreen
+          closing={cal.closing || { message: '' }}
+          days={cal.days}
+          sealed={Boolean(cal.sealed)}
+          onBrowse={cal.sealed ? null : () => setBrowse(true)}
+        />
+      </main>
+    );
+  }
+
   return (
     <main className={`page ${selected ? 'busy' : ''}`}>
       <BackgroundMusic src={cal.bgMusic} />
@@ -199,6 +217,7 @@ export default function Calendar({ token, initial }) {
         <h1>Nuestro Diciembre</h1>
         <p className="sub">{headline}</p>
         {cal.countdown && <Countdown today={cal.today} onZero={refresh} />}
+        {cal.closing && !cal.closing.closed && cal.closing.at > 0 && <ClosingCountdown at={cal.closing.at} onZero={refresh} />}
         {(() => {
           const nuevo = [...cal.days].reverse().find(isNew);
           if (!nuevo) return null;
@@ -306,6 +325,9 @@ export default function Calendar({ token, initial }) {
                 {!unlocking && <PhotoGrid photos={selected.photos} />}
                 {!unlocking && <VideoCarousel videos={selected.videos} />}
                 {!unlocking && <GiftPack key={`regalo-${selected.date}`} date={selected.date} gift={selected.gift} />}
+                {/* 🎆 Año Nuevo y el último día: fuegos artificiales; el último día además trae todos los recuerdos */}
+                {!unlocking && (selected.date === '2027-01-01' || selected.date === END) && <Fireworks key={`fw-${selected.date}`} />}
+                {!unlocking && selected.date === END && <Memories days={cal.days} />}
                 <p className="m-sign">Siempre tuyo ❤️</p>
               </>
             )}

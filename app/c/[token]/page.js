@@ -10,7 +10,10 @@ export default async function CalendarPage({ params, searchParams }) {
   const sp = await searchParams;
   if (!validToken(token)) notFound();
 
-  const preview = sp?.preview === '1' && (await isAdmin());
-  const initial = await getCalendar({ preview });
-  return <Calendar token={token} initial={initial} />;
+  const admin = await isAdmin();
+  const preview = sp?.preview === '1' && admin;
+  const initial = await getCalendar({ preview, admin });
+  // ?cierre=1 (solo tú): ver cómo queda la pantalla de cierre antes de la hora
+  const forceClosing = sp?.cierre === '1' && admin;
+  return <Calendar token={token} initial={initial} forceClosing={forceClosing} />;
 }

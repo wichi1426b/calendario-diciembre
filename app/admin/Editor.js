@@ -16,6 +16,7 @@ function youtubeId(url) {
 }
 const EMPTY = { title: '', message: '', photos: [], videos: [], music_url: '' };
 
+const CLOSING_EMPTY = { enabled: false, at: 0, message: '', memories: 'both' };
 const EXTRA_EMPTY = { secret_on: false, secret: '', secret_mode: 'hold', pass_on: false, password: '', hint: '', gift_on: false, gift_pack: '', notify_at: 0 };
 
 // Fecha y hora en Bolivia: "mar 2 dic, 21:14"
@@ -83,6 +84,7 @@ export default function Editor({ token, today }) {
         setCountdown(Boolean(d.countdown));
         setAllExtras(d.days || {});
         setAllPacks(d.packs || {});
+        if (d.closing) setClosing({ ...CLOSING_EMPTY, ...d.closing });
       })
       .catch(() => {});
   }, []);
@@ -127,6 +129,22 @@ export default function Editor({ token, today }) {
       setCountdown(!nextVal);
       setBgStatus(`Error: ${err.message}`);
     }
+  }
+
+  // ---------- 🏁 Cierre del calendario ----------
+  const [closing, setClosing] = useState(CLOSING_EMPTY);
+  const [closeStatus, setCloseStatus] = useState('');
+  const toLocalInput = (ms) => { if (!ms) return ''; const d = new Date(ms); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+  async function saveClosing(next, okMsg) {
+    setCloseStatus('Guardando…');
+    try {
+      const res = await saveInLine('/api/admin/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ closing: next }) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || 'No se pudo guardar');
+      setClosing({ ...CLOSING_EMPTY, ...d.closing });
+      channelRef.current?.send({ type: 'broadcast', event: 'refresh', payload: {} });
+      setCloseStatus(okMsg);
+    } catch (err) { setCloseStatus(`Error: ${err.message}`); }
   }
 
   // ---------- 🎁 Paquetes de stickers (biblioteca, solo tú) ----------
@@ -529,6 +547,39 @@ export default function Editor({ token, today }) {
           ⏳ Mostrar cuenta regresiva hasta la próxima sorpresa (todos los días)
         </label>
         {bgStatus && <p className="status">{bgStatus}</p>}
+      </div>
+
+      <div className={`card closing-admin ${closing.enabled ? 'on' : ''}`}>
+        <h2>🏁 Cierre del calendario <small>· el último mensaje y cuándo se cierra todo</small></h2>
+        <label className="lbl">💌 Mensaje final (lo verá en la pantalla de despedida)</label>
+        <textarea rows={6} value={closing.message} placeholder="Espero que te hayan encantado todos estos detallitos…" onChange={(e) => setClosing((c) => ({ ...c, message: e.target.value }))} />
+        <label className="lbl">🕛 Fecha y hora de cierre (hora de tu compu)</label>
+        <input type="datetime-local" value={toLocalInput(closing.at)} onChange={(e) => setClosing((c) => ({ ...c, at: e.target.value ? new Date(e.target.value).getTime() : 0 }))} />
+        <label className="lbl">Después del cierre:</label>
+        <div className="radio-row">
+          <label className="opt"><input type="radio" name="mem" checked={closing.memories === 'both'} onChange={() => setClosing((c) => ({ ...c, memories: 'both' }))} /> 💞 Ella también puede volver a ver los recuerdos</label>
+          <label className="opt"><input type="radio" name="mem" checked={closing.memories === 'admin'} onChange={() => setClosing((c) => ({ ...c, memories: 'admin' }))} /> 🔒 Solo yo (ella ve solo la despedida)</label>
+        </div>
+        <div className="admin-actions">
+          <button
+            className="btn primary"
+            disabled={!closing.at}
+            onClick={() => {
+              if (closing.at <= Date.now() && !window.confirm('Esa hora ya pasó: el calendario se cerrará AHORA. ¿Seguro?')) return;
+              saveClosing({ ...closing, enabled: true }, '🏁 Listo: ella ya ve la cuenta regresiva del cierre.');
+            }}
+          >{closing.enabled ? '💾 Guardar cambios del cierre' : '🏁 Finalizar el calendario'}</button>
+          <button className="btn" onClick={() => saveClosing({ ...closing, enabled: false }, '💾 Guardado sin programar el cierre.')}>
+            {closing.enabled ? 'Cancelar cierre' : 'Guardar sin programar'}
+          </button>
+          <a className="btn" href={`/c/${token}?preview=1&cierre=1`} target="_blank" rel="noreferrer">👀 Ver cómo queda el cierre</a>
+        </div>
+        <p className="hint">
+          {closing.enabled
+            ? (closing.at > Date.now() ? `⏳ Programado: se cierra el ${new Date(closing.at).toLocaleString('es-BO')}. Ella ve la cuenta regresiva.` : '✅ Cerrado: ella ya ve la pantalla de despedida.')
+            : 'Todavía sin programar. El mensaje final solo se le envía cuando llega la hora.'}
+        </p>
+        {closeStatus && <p className="status">{closeStatus}</p>}
       </div>
 
       <History dates={dates} rows={rows} extras={allExtras} packs={allPacks} today={today} />

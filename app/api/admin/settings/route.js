@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isAdmin } from '@/lib/auth';
-import { getSettings, saveSettings } from '@/lib/settings';
+import { getSettings, saveSettings, cleanClosing } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +24,7 @@ export async function PUT(req) {
     patch.bg_music_url = url;
   }
   if ('countdown' in body) patch.countdown = Boolean(body.countdown);
+  if ('closing' in body) patch.closing = cleanClosing(body.closing);
   try {
     return NextResponse.json(await saveSettings(patch));
   } catch (err) {

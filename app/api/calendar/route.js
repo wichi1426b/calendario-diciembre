@@ -9,7 +9,8 @@ export async function GET(req) {
   if (!validToken(searchParams.get('token'))) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 404 });
   }
-  const preview = searchParams.get('preview') === '1' && (await isAdmin());
-  const cal = await getCalendar({ preview });
+  const admin = await isAdmin();
+  const preview = searchParams.get('preview') === '1' && admin;
+  const cal = await getCalendar({ preview, admin });
   return NextResponse.json(cal, { headers: { 'Cache-Control': 'no-store' } });
 }
