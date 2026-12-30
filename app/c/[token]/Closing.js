@@ -9,7 +9,10 @@ import CopyText from './CopyText';
    ===================================================================== */
 export function Fireworks({ duration = 7000, intensity = 1 }) {
   const ref = useRef(null);
+  const [mounted, setMounted] = useState(false); // se dibuja solo en el navegador (evita diferencias con el servidor)
+  useEffect(() => { setMounted(true); }, []);
   useEffect(() => {
+    if (!mounted || !ref.current) return undefined;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
     const c = ref.current;
     const ctx = c.getContext('2d');
@@ -78,8 +81,8 @@ export function Fireworks({ duration = 7000, intensity = 1 }) {
     };
     raf = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); };
-  }, [duration, intensity]);
-  if (typeof document === 'undefined') return null;
+  }, [mounted, duration, intensity]);
+  if (!mounted) return null;
   return createPortal(<canvas ref={ref} className="fireworks" aria-hidden="true" />, document.body);
 }
 
